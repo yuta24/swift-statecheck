@@ -777,7 +777,7 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 | `unknownActionName` | codec が知らない Action 名 |
 | `actionDecodingFailed` | 名前は合うが、ペイロードを復元できない |
 | `redactedPayload` | 秘匿されたステップ |
-| `choiceMetadataMismatch` | 選択列の版・PRNG・写像・ポリシーが未知 |
+| `choiceMetadataMismatch` | 選択列の版・PRNG・写像・ポリシーが未知。ポリシーは閉じた enum なので、未知の値は `ChoiceSequence` の復号で `DecodingError` になる。選択列の JSON を受け取る入口（PR-8）は、`metadata` の復号エラーをこの理由コードに写す（PR-1 レビュー中程度 1。2026-12-05 決定） |
 | `generatorMismatch` | フィンガープリントの不一致 |
 | `choiceBoundaryMismatch` | `stepEnds` の矛盾、またはステップの消費数との不一致 |
 | `choiceOutOfRange` | 範囲外の値（正規化されていない） |

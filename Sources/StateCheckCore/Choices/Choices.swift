@@ -4,6 +4,7 @@
 ///
 /// In JSON (`statecheck.choices` v1) every `UInt64` — including `values` — is written as a decimal
 /// string so that it round-trips across machines and languages (DESIGN.md §5.3).
+/// The decoder accepts leading zeros and the encoder emits the shortest decimal representation.
 public struct ChoiceSequence: Sendable, Hashable, Codable {
     /// Normalized values: each value is the one actually used (already clamped to its range).
     public var values: [UInt64]
@@ -17,6 +18,41 @@ public struct ChoiceSequence: Sendable, Hashable, Codable {
         self.values = values
         self.stepEnds = stepEnds
         self.metadata = metadata
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case values, stepEnds, metadata
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        var encodedValues = try container.nestedUnkeyedContainer(forKey: .values)
+        var values: [UInt64] = []
+        while !encodedValues.isAtEnd {
+            let valueDecoder = try encodedValues.superDecoder()
+            let valueContainer = try valueDecoder.singleValueContainer()
+            let digits = try valueContainer.decode(String.self)
+            guard !digits.isEmpty, digits.utf8.allSatisfy({ (48...57).contains($0) }),
+                  let value = UInt64(digits) else {
+                throw DecodingError.dataCorruptedError(
+                    in: valueContainer, debugDescription: "Expected an unsigned 64-bit decimal string."
+                )
+            }
+            values.append(value)
+        }
+        self.values = values
+        self.stepEnds = try container.decode([Int].self, forKey: .stepEnds)
+        self.metadata = try container.decode(ChoiceMetadata.self, forKey: .metadata)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        var encodedValues = container.nestedUnkeyedContainer(forKey: .values)
+        for value in values {
+            try encodedValues.encode(String(value))
+        }
+        try container.encode(stepEnds, forKey: .stepEnds)
+        try container.encode(metadata, forKey: .metadata)
     }
 }
 
@@ -84,17 +120,5 @@ public struct GeneratorFailure: Sendable, Hashable, Codable {
         public static let emptyDomain = Code(rawValue: "emptyDomain")
         public static let invalidCount = Code(rawValue: "invalidCount")
         public static let rejectedDuringGeneration = Code(rawValue: "rejectedDuringGeneration")
-    }
-}
-
-/// Source of choices during generation. Records while generating from a seed; reads while
-/// replaying a `ChoiceSequence`.
-public struct ChoiceSource: Sendable {
-    /// Draws an integer in `0...maxValue` (inclusive, so the full `UInt64` width is expressible).
-    /// Seeded generation maps a SplitMix64 output `x` to `x.multipliedFullWidth(by: maxValue + 1).high`
-    /// (or `x` itself when `maxValue == .max`). Replay clamps (shrinking) or rejects (public
-    /// replay) values above `maxValue`. Shrinks toward 0.
-    public mutating func draw(upTo maxValue: UInt64) throws(GenerationStop) -> UInt64 {
-        fatalError("PR-1")
     }
 }
