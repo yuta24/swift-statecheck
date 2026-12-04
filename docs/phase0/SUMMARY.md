@@ -13,6 +13,7 @@
 | C. package traits による依存解決の省略 | Pi (GLM-5.3 Flash) | [package-traits.md](package-traits.md) | `Spikes/PackageTraits/` | 決め手の実験（F6/F7）を Claude がクリーンなコピーで再現 |
 | D. PBT ライブラリ調査 | Claude | [pbt-survey.md](pbt-survey.md) | — | Web とメタデータのみ。ソースは未精読 |
 | E. TCA での TaskLocal による Effect 特定 | Codex (gpt-6.2-sol) | [tca-tasklocal.md](tca-tasklocal.md) | `Spikes/TCAAdapter/.../TaskLocal/` | Claude が並列実行で 10 回連続、43 テストすべて合格を確認 |
+| F. First vertical slice | Codex (gpt-6.2-sol) | [vertical-slice.md](vertical-slice.md) | `Spikes/VerticalSlice/` | Claude が再実行して 11 テストすべて合格を確認。Claude Opus 5.5 が独立レビュー（[vertical-slice-review.md](vertical-slice-review.md)） |
 
 ## 環境
 
@@ -73,6 +74,15 @@
 - **結論:** TCA で厳密な境界判定が成り立つのは、「協力的な Effect」に限られる。協力的な Effect とは、開始・終了を追跡でき、本体の Task から制御 Dependency を直接呼ぶものを指す。それ以外は、所有者が不明な待機、同じ Effect からの複数の待機、制御外の子 Task を検出した時点で `.notQuiescent` とし、誤って `quiescent` を返さない。
 - **追加の発見:** TCA の `useMainSerialExecutor` はプロセス全体に作用する。そのため、Swift Testing の並列実行中に、StateCheck が試行ごとに切り替えることはできない。最初の E のテストはこれを切り替えたせいで、並列実行時に既存テストを 5 回中 2 回失敗させていた。現在は、既定ではスキップし、環境変数で指定したときだけ単独で実行する形になっている。アダプターはホスト側の executor 設定をそのまま使い、観測境界は計測だけで判定する。
 
+## First vertical slice（F）と独立レビュー（G）
+
+- **差別化の仮説は、最小構成で成り立った。** seed 42 では 7 試行目で stale response を検出した。縮小で 14 手から 4 手（クエリ A → クエリ B → B の応答 → A の応答）になり、縮小の候補は 83 回、時間は 0.02 秒だった。seed も選択列も持たない JSON トレースから、同じ仕様 ID の違反を再生できた。修正版は同じ予算の 100 試行で違反しなかった。
+- **独立レビュー（Claude Opus 5.5）:** 重大な問題はなかった。主張はすべて再現し、同じ seed なら出力 JSON のバイト列まで一致した。並列実行で 10 回連続、Thread Sanitizer で 3 回連続、全件合格した。Phase 1 の設計に影響する指摘【中】は次の 3 点。
+  1. 具体トレースを再生するとき、リクエストの入力と応答の整合を検証していない。完了イベントに発行時の入力（またはダイジェスト）を記録し、照合する。
+  2. 縮小は seed によっては局所最小で止まる。200 seed のうち 21 seed は、予算を増やしても 5〜8 手で止まった。原因は、選択肢の意味が状態に依存すること（操作の種類の添字、保留リクエストの添字）だと推測されている。操作の種類は状態によらない固定の列挙にし、縮小に入れ替え操作を加え、複数 seed での縮小品質を回帰の指標にする。
+  3. 観測予算が実時間なので、判定が実時間に依存しうる。
+- そのほかの提言: Transition contract にランタイムのイベント情報（完了したリクエストの ID、保留の集合）を渡し、実装と同じ前提に依存しない独立したオラクルを書けるようにする。結果スキーマで `notQuiescent` の理由コードを固定する。探索の coverage と縮小の coverage を分ける。
+
 ## 未検証事項
 
 - `Reducer._reduce(into:action:)` と `_EffectPublisher`（どちらも public だがアンダースコア付き）に依存したラップが、TCA の将来のバージョンでも使えるか（B §4.2、E）。
@@ -100,6 +110,6 @@
 ## 次のステップ（提案）
 
 1. ~~TaskLocal 伝播スパイク~~ → 完了（上記 E）。
-2. **First vertical slice（CONCEPT §11）:** A のランタイムを土台に、選択列の記録・再生と縮小を最小限で実装する。stale response のバグを「自動検出 → 縮小 → 具体的トレースでの再生」まで通す。
+2. ~~First vertical slice~~ → 完了（上記 F と G）。G の【中】の 3 点を、Phase 1（Core MVP）の設計に反映する。
 3. CONCEPT.md の §9・§16 に、Phase 0 の結果（resume ハンドシェイク、キャンセルの記録、仮想 Clock の登録、最低 OS）を反映する。
 4. リポジトリ直下に `.gitignore` を追加する（`.build/`、`.swiftpm/`、スパイクの一時ログ）。
