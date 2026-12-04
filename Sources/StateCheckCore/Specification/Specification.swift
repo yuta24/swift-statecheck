@@ -26,15 +26,18 @@ public enum Evaluation: Sendable, Hashable {
 /// A property that must hold at the initial boundary and at every later observable boundary.
 public struct Invariant<State>: Sendable {
     public let id: SpecificationID
+    let evaluateState: @MainActor @Sendable (State) -> Evaluation
 
     /// Boolean form: `false` means violated. Always applicable.
     public init(_ id: SpecificationID, _ holds: @escaping @MainActor @Sendable (State) -> Bool) {
-        fatalError("PR-2")
+        self.id = id
+        self.evaluateState = { holds($0) ? .satisfied : .violated() }
     }
 
     /// Three-valued form, for invariants that only apply in some states.
     public init(_ id: SpecificationID, evaluate: @escaping @MainActor @Sendable (State) -> Evaluation) {
-        fatalError("PR-2")
+        self.id = id
+        self.evaluateState = evaluate
     }
 }
 
@@ -48,18 +51,27 @@ public struct Transition<State, Action> {
     public let action: Action?
     /// Zero-based index of the step within the trial.
     public let stepIndex: Int
+
+    init(before: State, after: State, action: Action?, stepIndex: Int) {
+        self.before = before
+        self.after = after
+        self.action = action
+        self.stepIndex = stepIndex
+    }
 }
 
 /// A relation between the states before and after a step.
 public struct Contract<State, Action>: Sendable {
     public let id: SpecificationID
+    let evaluateTransition: @MainActor @Sendable (Transition<State, Action>) -> Evaluation
 
     /// General form.
     public init(
         _ id: SpecificationID,
         transition evaluate: @escaping @MainActor @Sendable (Transition<State, Action>) -> Evaluation
     ) {
-        fatalError("PR-2")
+        self.id = id
+        self.evaluateTransition = evaluate
     }
 
     /// Action form: steps without an action are `notApplicable` automatically.
@@ -67,7 +79,11 @@ public struct Contract<State, Action>: Sendable {
         _ id: SpecificationID,
         _ evaluate: @escaping @MainActor @Sendable (_ before: State, _ action: Action, _ after: State) -> Evaluation
     ) {
-        fatalError("PR-2")
+        self.id = id
+        self.evaluateTransition = { transition in
+            guard let action = transition.action else { return .notApplicable }
+            return evaluate(transition.before, action, transition.after)
+        }
     }
 
     /// Pattern form: `match` extracts the relevant case; `nil` means `notApplicable`.
@@ -77,7 +93,11 @@ public struct Contract<State, Action>: Sendable {
         when match: @escaping @MainActor @Sendable (Action) -> Matched?,
         _ holds: @escaping @MainActor @Sendable (_ before: State, _ matched: Matched, _ after: State) -> Bool
     ) {
-        fatalError("PR-2")
+        self.id = id
+        self.evaluateTransition = { transition in
+            guard let action = transition.action, let matched = match(action) else { return .notApplicable }
+            return holds(transition.before, matched, transition.after) ? .satisfied : .violated()
+        }
     }
 }
 
@@ -86,28 +106,95 @@ public struct Contract<State, Action>: Sendable {
 /// Report order at one boundary: invariants in declaration order, then contracts in declaration
 /// order. The first violation in this order is the *primary* violation; shrinking preserves it.
 public struct Specification<State, Action>: Sendable {
+    /// Invariants in declaration order, then contracts in declaration order (report order).
+    let items: [SpecificationItem<State, Action>]
+
     public init(@SpecificationBuilder<State, Action> _ build: () -> [SpecificationItem<State, Action>]) {
-        fatalError("PR-2")
+        let declared = build()
+        // Stable partition: invariants first, contracts second, each in declaration order.
+        self.items = declared.filter { $0.kind == .invariant } + declared.filter { $0.kind == .contract }
     }
 
     /// IDs in report order.
-    public var ids: [SpecificationID] { fatalError("PR-2") }
+    public var ids: [SpecificationID] { items.map(\.id) }
+
+    /// The first ID (in report order) that appears more than once, or nil.
+    /// Uniqueness is across invariants and contracts together.
+    /// `explore` / `replay` throw `ConfigurationError.duplicateSpecificationID` for it.
+    var firstDuplicateID: SpecificationID? {
+        var seen = Set<SpecificationID>()
+        for item in items where !seen.insert(item.id).inserted { return item.id }
+        return nil
+    }
+
+    /// Evaluates the invariants only, in report order (the initial boundary). Every invariant is
+    /// evaluated even after a violation.
+    @MainActor
+    func evaluateInvariants(_ state: State) -> [SpecificationResult] {
+        items.compactMap { item in
+            guard case let .invariant(evaluate) = item.storage else { return nil }
+            return SpecificationResult(id: item.id, kind: .invariant, evaluation: evaluate(state))
+        }
+    }
+
+    /// Evaluates every invariant on `transition.after`, then every contract on the transition, in
+    /// report order (a later boundary). Every specification is evaluated even after a violation.
+    @MainActor
+    func evaluateBoundary(_ transition: Transition<State, Action>) -> [SpecificationResult] {
+        items.map { item in
+            switch item.storage {
+            case let .invariant(evaluate):
+                SpecificationResult(id: item.id, kind: .invariant, evaluation: evaluate(transition.after))
+            case let .contract(evaluate):
+                SpecificationResult(id: item.id, kind: .contract, evaluation: evaluate(transition))
+            }
+        }
+    }
 }
 
 /// Type-erased element produced by `SpecificationBuilder`.
 public struct SpecificationItem<State, Action>: Sendable {
-    public var id: SpecificationID { fatalError("PR-2") }
-    public var kind: SpecificationKind { fatalError("PR-2") }
+    enum Storage: Sendable {
+        case invariant(@MainActor @Sendable (State) -> Evaluation)
+        case contract(@MainActor @Sendable (Transition<State, Action>) -> Evaluation)
+    }
+
+    let storage: Storage
+    let itemID: SpecificationID
+
+    public var id: SpecificationID { itemID }
+    public var kind: SpecificationKind {
+        switch storage {
+        case .invariant: .invariant
+        case .contract: .contract
+        }
+    }
+}
+
+/// One evaluation result at a boundary.
+struct SpecificationResult: Sendable, Hashable {
+    let id: SpecificationID
+    let kind: SpecificationKind
+    let evaluation: Evaluation
+
+    var isViolation: Bool {
+        if case .violated = evaluation { true } else { false }
+    }
+
+    /// The first violation in a report-ordered list is the primary violation.
+    static func primaryViolation(in results: [Self]) -> Self? {
+        results.first(where: \.isViolation)
+    }
 }
 
 @resultBuilder
 public enum SpecificationBuilder<State, Action> {
     public static func buildExpression(_ invariant: Invariant<State>) -> [SpecificationItem<State, Action>] {
-        fatalError("PR-2")
+        [SpecificationItem(storage: .invariant(invariant.evaluateState), itemID: invariant.id)]
     }
 
     public static func buildExpression(_ contract: Contract<State, Action>) -> [SpecificationItem<State, Action>] {
-        fatalError("PR-2")
+        [SpecificationItem(storage: .contract(contract.evaluateTransition), itemID: contract.id)]
     }
 
     public static func buildBlock(_ components: [SpecificationItem<State, Action>]...) -> [SpecificationItem<State, Action>] {
