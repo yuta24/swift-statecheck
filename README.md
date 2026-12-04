@@ -1,0 +1,1 @@
+# swift-statecheck
