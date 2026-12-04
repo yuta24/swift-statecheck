@@ -51,9 +51,9 @@ public protocol TestSystem<State, Action> {
 public protocol SynchronousTestSystem: TestSystem {}
 
 extension SynchronousTestSystem {
-    public func awaitBoundary(budget: ObservationBudget) async -> BoundaryResult { fatalError("PR-3") }
-    public func currentBoundary() -> BoundaryResult { fatalError("PR-3") }
-    public func tearDown(_ end: TrialEnd) async -> IsolationReport { fatalError("PR-3") }
+    public func awaitBoundary(budget: ObservationBudget) async -> BoundaryResult { .quiescent }
+    public func currentBoundary() -> BoundaryResult { .quiescent }
+    public func tearDown(_ end: TrialEnd) async -> IsolationReport { .isolated }
 }
 
 // MARK: - Trial end and isolation
@@ -75,7 +75,7 @@ public struct TrialEnd: Sendable, Hashable {
     }
 
     /// `true` when effects may still be running and must be cut off rather than awaited.
-    public var isInterrupted: Bool { fatalError("PR-3") }
+    public var isInterrupted: Bool { interruptedOperation != nil }
 
     public enum Reason: String, Sendable, Hashable, Codable {
         /// All steps ran and every boundary was observed (including dead ends and `maxSteps`).
@@ -131,7 +131,10 @@ public enum BoundaryResult: Sendable, Hashable {
     case notQuiescent(NotQuiescentReason)
 
     public var isObservable: Bool {
-        fatalError("PR-3")
+        switch self {
+        case .quiescent, .parkedOnControlledWaits: true
+        case .notQuiescent: false
+        }
     }
 }
 
@@ -146,7 +149,7 @@ public struct NotQuiescentReason: Sendable, Hashable, Codable {
     }
 
     /// `true` when the verdict depends on wall-clock time and may differ between runs.
-    public var isTimingDependent: Bool { fatalError("PR-3") }
+    public var isTimingDependent: Bool { code == .observationBudgetExceeded }
 
     /// Open set of reason codes (string-backed so that later phases add codes without breaking
     /// exhaustive switches). Phase 1 defines only the codes it can return; Phase 3 codes are
@@ -180,9 +183,17 @@ public final class ReducerSystem<State, Action>: SynchronousTestSystem {
         self.reduce = reduce
     }
 
+    /// Runs the reducer synchronously. If the reducer throws, the mutations it made before
+    /// throwing are kept, which models "send processed part of the input".
+    ///
+    /// The reducer works on a local copy that is written back when it returns or throws, so the
+    /// reducer may read this system (`snapshot()`, `state`) without an exclusive-access violation;
+    /// such a read returns the state committed before this `send`.
     public func send(_ action: Action) async throws {
-        fatalError("PR-3")
+        var next = state
+        defer { state = next }
+        try reduce(&next, action)
     }
 
-    public func snapshot() -> State { fatalError("PR-3") }
+    public func snapshot() -> State { state }
 }
