@@ -12,6 +12,7 @@
 | B. TCA 公開 API と Effect 追跡 | Pi (DeepSeek V4.1 Flash) | [tca.md](tca.md) | `Spikes/TCAAdapter/` | Claude が再実行して 31 テストすべて合格を確認（known issue 1 件は意図したもの） |
 | C. package traits による依存解決の省略 | Pi (GLM-5.3 Flash) | [package-traits.md](package-traits.md) | `Spikes/PackageTraits/` | 決め手の実験（F6/F7）を Claude がクリーンなコピーで再現 |
 | D. PBT ライブラリ調査 | Claude | [pbt-survey.md](pbt-survey.md) | — | Web とメタデータのみ。ソースは未精読 |
+| E. TCA での TaskLocal による Effect 特定 | Codex (gpt-6.2-sol) | [tca-tasklocal.md](tca-tasklocal.md) | `Spikes/TCAAdapter/.../TaskLocal/` | Claude が並列実行で 10 回連続、43 テストすべて合格を確認 |
 
 ## 環境
 
@@ -61,16 +62,21 @@
 3. **時間も制御下の待機点として登録しなければならない。** TCA の `TestClock` の待機はトラッカーに見えないので、`.timedOut` になる（B §4.5）。A の仮想 Clock のように、ランタイムに登録する Clock が要る。
 4. **探索中の失敗は収集できる。** `withIssueReporters` で `TestStore` の issue を収集できた（B）。ただし IssueReporting は宣言していない推移的依存として import されている。本実装では明示的に依存を宣言する。
 
-## A と B の食い違い（最優先の未解決事項）
+## A と B の食い違い → 追加スパイク E で決着
 
 - A は `@TaskLocal` を使って待機を Effect ごとに特定できた。B は「TCA では Effect の Task を Core が作るので、外から TaskLocal を仕込む入口がない」として、数え上げの近似にとどめた。
-- **仮説（未検証）:** 非構造化 `Task {}` は、作成した文脈の TaskLocal を引き継ぐ。`store.send` の呼び出しを TaskLocal の `withValue` で包めば、その Action から起動した Effect の Task に値が伝わる可能性がある。Effect の中から送られた Action も、親 Effect の値を引き継ぐ。ただし Effect ごとに異なる ID を付けられるかは別問題で、reducer は Effect を返すだけで Task を作るのは Core のため。
-- これが成立すれば、TCA でも A と同じ厳密な境界判定ができる。成立しなければ、TCA アダプターの境界は近似にとどまる。その場合は限界（1 Effect 内の並行待機）をドキュメントに書き、検出できる場合は `.notQuiescent` にする方針になる。**Phase 1 に入る前に、小さなスパイクで決着させる。**
+- 追加スパイク E（Codex、[tca-tasklocal.md](tca-tasklocal.md)、`Spikes/TCAAdapter/.../TaskLocal/`）で検証した。Claude が再実行し、並列実行で 10 回連続、43 テストすべて合格を確認した。
+  - **伝播は成立した。** `store.send` を `withValue` で包むと、その値は起動した Effect に伝わる。Effect が送った Action から起動した Effect や、`.merge` などの合成でも伝わる。
+  - **Effect ごとの ID も付けられた。** 公開の `_EffectPublisher`（アンダースコア付き）を使い、reducer が返す Effect ごとに別の ID を渡せた。
+  - **任意の Effect を包む汎用ラッパーは作れなかった。** 包むと元の実行の意味が変わる。キャンセル後に `StoreTask.finish()` が Effect 本体の終了より先に返り、`AsyncStream` で中継すると Action の相対順序も変わった。
+  - 対象を追跡できる Effect に絞った新しい境界判定は、旧判定（数え上げ）が誤って `blockedOnControlled` を返すケースで、正しく `.notQuiescent` を返した。
+- **結論:** TCA で厳密な境界判定が成り立つのは、「協力的な Effect」に限られる。協力的な Effect とは、開始・終了を追跡でき、本体の Task から制御 Dependency を直接呼ぶものを指す。それ以外は、所有者が不明な待機、同じ Effect からの複数の待機、制御外の子 Task を検出した時点で `.notQuiescent` とし、誤って `quiescent` を返さない。
+- **追加の発見:** TCA の `useMainSerialExecutor` はプロセス全体に作用する。そのため、Swift Testing の並列実行中に、StateCheck が試行ごとに切り替えることはできない。最初の E のテストはこれを切り替えたせいで、並列実行時に既存テストを 5 回中 2 回失敗させていた。現在は、既定ではスキップし、環境変数で指定したときだけ単独で実行する形になっている。アダプターはホスト側の executor 設定をそのまま使い、観測境界は計測だけで判定する。
 
 ## 未検証事項
 
-- 上の TaskLocal 伝播の仮説。
-- `Reducer._reduce(into:action:)`（public だがアンダースコア付き）に依存したラップが、TCA の将来のバージョンでも使えるか（B §4.2）。
+- `Reducer._reduce(into:action:)` と `_EffectPublisher`（どちらも public だがアンダースコア付き）に依存したラップが、TCA の将来のバージョンでも使えるか（B §4.2、E）。
+- 「協力的な Effect」に限定した厳密な境界が、実際の TCA プロジェクトの Effect のうちどれだけをカバーできるか。
 - package traits を Xcode プロジェクトから利用する場合の挙動と、Linux での挙動（C）。
 - Premise / SwiftQC の実装の中身（D）。
 - 性能のベースライン（1 ステップあたりのコスト、境界待ちのコスト）。
@@ -84,6 +90,8 @@
 | キャンセル | ランタイム／アダプターを経由させて明示的に記録する | A、B |
 | 時間 | ランタイムに登録する仮想 Clock を用意する（TestClock をそのまま使わない） | A、B |
 | TCA アダプター | Store ベース。TestStore は回帰テストの生成先 | B |
+| TCA の境界の厳密さ | 協力的な Effect だけを厳密に判定する。それ以外は誤判定を検出して `.notQuiescent` にする | E |
+| executor 設定 | `useMainSerialExecutor` を試行ごとに切り替えない（プロセス全体に作用するため） | E |
 | TCA の分離 | 別パッケージを第一候補とする（traits も可） | C |
 | 生成・縮小 | 選択列ベースで自前実装する | D |
 | 最低 OS | Task 照合を使うなら macOS 15 以上。macOS 14 を対象にする場合は代替手段が必要 | A |
@@ -91,7 +99,7 @@
 
 ## 次のステップ（提案）
 
-1. **TaskLocal 伝播スパイク（小）:** `Spikes/TCAAdapter` で、`store.send` を `withValue` で包んだときに Effect の Task と制御 Dependency から値が見えるかを確かめる。A と B の食い違いを決着させる。
+1. ~~TaskLocal 伝播スパイク~~ → 完了（上記 E）。
 2. **First vertical slice（CONCEPT §11）:** A のランタイムを土台に、選択列の記録・再生と縮小を最小限で実装する。stale response のバグを「自動検出 → 縮小 → 具体的トレースでの再生」まで通す。
 3. CONCEPT.md の §9・§16 に、Phase 0 の結果（resume ハンドシェイク、キャンセルの記録、仮想 Clock の登録、最低 OS）を反映する。
 4. リポジトリ直下に `.gitignore` を追加する（`.build/`、`.swiftpm/`、スパイクの一時ログ）。
