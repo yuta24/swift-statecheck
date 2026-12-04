@@ -59,7 +59,7 @@ flowchart TD
 | StateCheckTCA | TCA-specific adapter and dependency integration |
 | StateCheckCLI | Optional trace inspection and replay orchestration (later) |
 
-依存方向はアダプターからコアへ向ける。CoreはTCAをimportしない。SwiftPMのパッケージ解決自体からTCAを除外できるよう、TCAアダプターは別パッケージに分離することを優先する。初期段階では過剰なモジュール分割を避け、必要に応じて分離する。
+依存方向はアダプターからコアへ向ける。CoreはTCAをimportしない。SwiftPMのパッケージ解決自体からTCAを除外できるよう、TCAアダプターは別パッケージに分離することを優先する。代替案としてSwiftPMのpackage traitsによるオプショナル依存があるが、traitsで依存の解決自体を省略できるかは未検証であり、Phase 0で確認してから採否を決める。初期段階では過剰なモジュール分割を避け、必要に応じて分離する。
 
 ## 5. Core abstractions
 
@@ -77,12 +77,12 @@ public protocol TestSystem {
 }
 ```
 
-`@MainActor` は初期のUIロジック向けの簡略化。汎用コア全体をMainActorに固定する必要はない。Actor isolation、Sendable、スナップショットの値セマンティクスをPoCで検討する。
+`@MainActor` は初期のUIロジック向けの簡略化。汎用コア全体をMainActorに固定する必要はない。Actor isolation、Sendable、スナップショットの値セマンティクスをPoCで検討する。特に `snapshot()` が返すStateに `Sendable` を要求するかどうかはTCAのStateとの相性に直結するため、PoCで判断する。
 
 Adapter contract:
 
 - snapshotは観測時点の安定した値を返す。可変参照の共有を避ける。
-- sendは明示された観測境界まで操作を処理する。非同期Effectの全完了を暗黙に待たない。
+- sendは明示された観測境界まで操作を処理する。非同期Effectの全完了を暗黙に待たない。観測境界の定義は §9「Observation boundary (quiescence)」に従う。
 - resetは以前のタスク・依存状態・仮想時間・乱数状態を隔離する。可能なら試行ごとに新しいシステムをfactoryから生成する。
 - 実行失敗、仕様違反、タイムアウト、再現不能を区別する。
 - 非同期版では外部イベントの列挙・選択・処理完了の同期を別の能力として追加する。
@@ -122,6 +122,14 @@ let result = try await explore(
 
 仕様には安定したIDを付ける。適用対象外と成功を内部的に区別し、未実行の契約や生成されないActionを検出できるようにする。仕様を弱めて失敗を消すことを通常の修正手段としない。
 
+### Specification quality (oracle strength)
+
+エージェントが実装と仕様を同時に変更する状況では、「仕様を弱めない」という指示だけでは不十分である。仕様の検出力を仕組みとして可視化・検証する。
+
+- **Specification coverage report（必須出力）:** 各Invariant / Contractの評価回数・適用回数・適用対象外回数、生成されたActionの種類別回数を結果に必ず含める。一度も適用されなかった契約や生成されなかったActionは警告として報告する。
+- **Detection-power fixtures:** 意図的なバグを含むfixtureをCIで常時実行し、各仕様が対応するバグを検出し続けることを確認する（仕様の回帰テスト）。仕様の変更によってfixtureの検出が失われた場合は失敗とする。
+- 将来的には実装へのミューテーションで仕様の検出力を測ることを検討する（初期スコープ外）。
+
 ## 7. Exploration engine
 
 MVP algorithm:
@@ -139,6 +147,13 @@ MVP algorithm:
 
 初期探索はseed付きランダム探索とする。BFS、状態抽象化、カバレッジ誘導、変更誘導、部分順序削減は後続機能。有限の探索は正しさの証明ではない。
 
+### External vs internal actions
+
+TCAなどのAction型には、ユーザー意図を表すAction（例: `.searchQueryChanged`）と、Effectの応答として内部で送られるAction（例: `.searchResponse(.success(...))`）が混在することが多い。探索器が内部Actionを直接送ると、現実には起こり得ない遷移が生成され、偽陽性の原因になる。
+
+- ジェネレーターは「外部から送ってよいAction」の集合を明示的に定義させる。Action型から全ケースを自動列挙して生成する方式をデフォルトにしない。
+- 内部Action（非同期応答）の到着は、Phase 3でDependency層の外部イベント選択として探索する。Phase 2のAction生成とPhase 3のイベント選択はこの境界で役割を分担する。
+
 ## 8. Counterexample shrinking and replay
 
 - 操作列の区間削除、単一操作削除、入力値の縮小を試みる。
@@ -148,7 +163,15 @@ MVP algorithm:
 - 縮小の実行回数・時間に予算を設定する。
 - 大域的最短を保証しない。縮小済み反例として報告する。
 
-Seedだけではジェネレーターや実装の変更後に再現できない可能性がある。具体的な操作列も保存する。任意のActionを自動シリアライズできるとは仮定せず、Codable制約または利用者提供のcodecを用意する。
+### Shrinking representation: choice sequence
+
+状態依存の生成や非同期イベントを含むトレースでは、Actionを1つ削除するだけで後続の候補集合や保留イベントIDがずれ、Action列を直接縮小する方式は壊れやすい。そこで、Hypothesis方式に倣い、探索中の乱数による**選択列（choice sequence）**を一次表現として記録し、これを縮小する。
+
+- Action選択、入力値生成、外部イベントの選択・完了順序、仮想時間の進行をすべて選択列上の値として表現する。
+- 選択列の区間削除・値の縮小（0方向）を行い、ジェネレーターを再実行して候補トレースを得る。これにより、Action列・入力値・イベント順序の縮小を単一の仕組みで扱える。
+- 再実行で範囲外となった選択値は有効範囲に丸めるか、候補を棄却する（詳細はPoCで決定）。
+
+Seedや選択列だけではジェネレーターや実装の変更後に再現できない可能性がある。そのため、縮小用の選択列とは別に、具体的な操作・イベント列（concrete trace）も保存する二本立てとする。任意のActionを自動シリアライズできるとは仮定せず、Codable制約または利用者提供のcodecを用意する。
 
 ### Machine-readable result (illustrative)
 
@@ -204,6 +227,24 @@ Runtime requirements:
 
 固定sleepやTask.yieldの反復だけを同期保証として使用しない。任意のSwift Concurrencyスケジューリングを完全制御することは初期スコープ外。
 
+### Observation boundary (quiescence)
+
+Swiftには「すべてのタスクがアイドルになった」ことを知る公開APIがない。このため観測境界の定義と実装可能性は、シミュレーション全体の成否を左右する最重要の技術課題であり、Phase 0の最優先検証項目とする。
+
+暫定定義:
+
+> すべての in-flight Effect（およびその子タスク）が「完了済み」または「制御下の待機点（制御Dependencyのcontinuation、仮想Clockのsleep）で停止中」のいずれかである状態を観測境界（quiescent）とする。
+
+実現方針（PoCで検証）:
+
+- 制御Dependencyと仮想Clockは、待機の開始・再開をランタイムに登録する。
+- アダプターはin-flight Effectを追跡する（TCAではStore / Reducerのラップ、Plain Swiftではランタイム経由のタスク起動）。
+- 1つのEffectが複数の待機点を並行して持つ場合（`async let`、TaskGroup等）があるため、単純な件数の一致ではなく、Effectごとに「実行中の部分が残っていない」ことを判定する方式を検討する。単純な件数比較で足りるかはPoCで確認する。
+- 制御外の待機（実時間、制御されていないI/O、追跡外のTask）は直接検出できない前提とする。予算内に境界へ到達しない場合はタイムアウトとし、「違反なし」ではなく「非決定的/観測不能」として報告する。
+- `withMainSerialExecutor` 等の既存手法は補助として評価するが、それだけを同期保証の根拠にしない。
+
+この定義が実装できない場合は、Phase 3のスコープ（または対象とする非同期パターン）を縮小する判断をPhase 0の時点で行う。
+
 ## 10. TCA integration
 
 TCAのState / Action / Reducer / Store / Dependenciesを利用する。TestStoreを置き換えることは目的ではない。
@@ -225,24 +266,31 @@ TestStoreの失敗報告やEffect受信の仕組みが探索・縮小に適さ�
 ### Phase 0 — Technical spike
 
 - Swift 6 / SwiftPM / Swift Testingの最小プロジェクトを構築。
-- 既存のSwift向けPBTライブラリを評価（ジェネレーター、縮小、ライセンス、Swift 6対応）。
-- Plain Swiftの小さなReducerとTCAの小さなFeatureを使い、同じ観測・操作契約で接続できるか確認。
+- **最優先:** §9の観測境界（quiescence）の定義が実装可能かを検証する。
 - 制御可能な非同期DependencyでA/Bの完了順序を再現できるか確認。
+- 既存のSwift向けPBTライブラリを評価（ジェネレーター、縮小、ライセンス、Swift 6対応）。SwiftCheckの保守状況・Swift 6対応には懸念があり、swift-genは縮小を持たないため、選択列ベースの生成・縮小は自前実装となる可能性が高い前提で見積もる（評価結果で確定）。
+- Plain Swiftの小さなReducerとTCAの小さなFeatureを使い、同じ観測・操作契約で接続できるか確認。
+- TCAアダプターの分離方式（別パッケージ / package traits）でCoreのみの利用時にTCAが解決されないことを確認。
 - 結果と設計判断を記録してから公開APIを確定する。
+
+### First vertical slice
+
+Phase 0の直後に、Plain Swift + 制御Dependencyで**stale responseバグを自動検出・縮小・再現する最小の縦方向スライス**を作る。Core MVP単体（Phase 0–2）は「Swift向けstateful PBT」に留まり、TestStoreの網羅的アサーションに対する優位性を示しにくい。差別化の仮説（非同期の完了順序探索）を早期に検証し、その結果をPhase 1以降の設計に反映する。このスライスは公開APIの確定を目的とせず、Phase 3で正式に作り直してよい。
 
 ### Phase 1 — Core MVP
 
 - 型付きAction generatorとseed付き探索。
 - Invariant / Transition contract。
 - 試行ごとの初期化と予算管理。
-- 構造化された失敗結果、操作列の縮小、再実行。
+- 構造化された失敗結果、選択列ベースの縮小、具体的トレースによる再実行。
+- Specification coverage reportの出力。
 - Swift Testing連携。
 - Plain Swiftのサンプルとユニットテスト。
 
 ### Phase 2 — TCA adapter
 
 - 公開APIによるTCA統合。
-- State依存のAction生成と状態観測。
+- State依存のAction生成と状態観測。外部から送ってよいActionの明示的な定義（内部応答Actionを生成対象から除外）。
 - Coreと同じ仕様・探索APIで実行できることを実証。
 - READMEに既存TCAプロジェクトへの導入例を追加。
 
@@ -253,7 +301,7 @@ TestStoreの失敗報告やEffect受信の仕組みが探索・縮小に適さ�
 - 非同期イベントを含むトレースの再現と縮小。
 - stale responseバグを自動検出するデモ。
 
-Phase 0–2をCore MVP、Phase 3を差別化を実証する最初の実用リリースの目標とする。Phase 0で非同期制御の実現性を先に確認し、コアだけを作り込むリスクを減らす。
+Phase 0–2をCore MVP、Phase 3を差別化を実証する最初の実用リリースの目標とする。Phase 0で非同期制御の実現性（特に観測境界）を先に確認し、First vertical sliceで差別化を早期に検証することで、コアだけを作り込むリスクを減らす。
 
 ## 12. Acceptance criteria
 
@@ -270,8 +318,12 @@ Phase 0–2をCore MVP、Phase 3を差別化を実証する最初の実用リリ
 | Plain Swift / TCA | 同じCore APIを利用可能 |
 | Coreのみの利用 | TCAパッケージを解決・ビルドする必要がない |
 | 古い検索応答が最新結果を上書き（Phase 3） | 完了順序の探索で検出・再現・縮小 |
+| 非同期処理を含む正常な実装（Phase 3） | 完了順序・仮想時間の探索でも偽陽性なし |
+| 内部応答Actionを持つTCA Feature | 内部Actionを直接生成せず、偽陽性なし |
+| 一度も適用されない契約・生成されないAction | coverage reportで警告 |
+| 制御外の非同期待機がある実装 | 観測境界に到達できないことを「違反なし」と区別して報告 |
 
-意図的なバグを含むfixtureと修正版の両方を用意する。性能目標はPoCでベースラインを測定してから決定する。
+意図的なバグを含むfixtureと修正版の両方を用意し、fixtureの検出を仕様の回帰テストとしてCIで常時実行する。性能目標はPoCでベースラインを測定してから決定する。
 
 ## 13. Non-goals for initial release
 
@@ -315,11 +367,13 @@ UI固有の正しさは既存のE2EやUIテストで補完する。
 
 - StateCheckという名称の利用可能性とライセンス。
 - 最低Swiftバージョン、対応OS、Linux CIの範囲。
-- 既存PBTライブラリの再利用か独自実装か。
+- 既存PBTライブラリの再利用か独自実装か（独自実装の可能性が高い）。
 - TestStore / Store / 独自adapterの選択。
-- 非同期イベントの同期境界とキャンセル契約。
+- 観測境界（quiescence）の実装方式とキャンセル契約。
+- 選択列の表現形式と、縮小時に範囲外となった選択値の扱い。
+- `snapshot()` のStateに `Sendable` を要求するか。
 - Trace codec、スキーマ、機密データの扱い。
-- SwiftPMパッケージ分離とリリース方式。
+- SwiftPMパッケージ分離（別パッケージ / package traits）とリリース方式。
 
 ## Summary
 
