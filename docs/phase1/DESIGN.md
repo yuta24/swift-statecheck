@@ -590,14 +590,14 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 
 - 任意のフィールドを足すだけなら版を上げない。フィールドの削除、意味の変更、必須化は版を上げる。読み手は、知らない版を `invalidTrace(unsupportedSchemaVersion)` として扱う。知らないフィールドは無視する。
 - **ステップ種別は開いた集合。** v1 で定めるのは `action` だけ。読み手は、知らない種別を `unknownStepKind` で拒否する。Phase 3 がイベントの種別を足すとき、その種別の必須フィールドは最初から必須として定める。旧案のように、完了イベントのフィールドを v1 に任意のまま予約すると、Phase 3 で必須にするときに版が変わる（レビュー中程度 10、軽微 4）。
-- `$id` の URI とスキーマの識別子は、名称の確認（§9 の N0。D3）が終わってから確定する。
+- `$id` は GitHub Pages の URL `https://yuta24.github.io/swift-statecheck/schemas/<文書>/v<版>.json`（`<文書>` は `trace` / `choices` / `result`）。`producer.name` は `swift-statecheck`。N0 の結果（[naming.md](naming.md)）を受けてユーザーが決定した（2026-12-05）。URL に実際のスキーマを置くのは公開後でよい。
 
 ### 5.2 JSON Schema（要約）
 
 ```jsonc
 // statecheck.trace v1
 {
-  "$id": "<N0 の後に確定>",
+  "$id": "https://yuta24.github.io/swift-statecheck/schemas/trace/v1.json",
   "type": "object",
   "required": ["format", "schemaVersion", "steps"],
   "properties": {
@@ -636,7 +636,7 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 {
   "format": "statecheck.result",
   "schemaVersion": 1,
-  "producer": {"name": "<N0 の後に確定>", "version": "0.1.0"},
+  "producer": {"name": "swift-statecheck", "version": "0.1.0"},
   "status": "violation",                                  // Verdict.Status
   "timingDependent": false,
   "specification": {"id": "cart.positive-quantity", "kind": "invariant", "message": null},
