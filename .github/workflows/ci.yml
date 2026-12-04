@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS · Xcode 27.2 / Swift 6.4.2
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: |
+          xcodebuild -version
+          xcrun swift --version | grep -F 'Apple Swift version 6.4.2 '
+      - name: Build all targets and tests
+        run: xcrun swift build --build-tests
+      - name: Run all tests
+        run: xcrun swift test
+
+  linux-core:
+    name: Linux · Core / Swift 6.4.2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: swift:6.4.2-noble
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: swift --version
+      # Swift Build selects a test product before compiling its dependencies.
+      - name: Build and run Core tests
+        run: swift test --build-system swiftbuild --test-product StateCheckCoreTests
+
+  linux-integration:
+    name: Linux · Core and Testing integration / Swift 6.4.2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: swift:6.4.2-noble
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: swift --version
+      - name: Build all targets and tests
+        run: swift build --build-tests
+      - name: Run all tests
+        run: swift test
