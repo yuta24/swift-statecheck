@@ -67,34 +67,51 @@ flowchart TD
 
 ## 5. Core abstractions
 
-以下は設計意図を示す暫定APIであり、コンパイル済みの実装ではない。実装時にSwiftの型制約・並行処理制約に合わせて調整する。
+以下はPhase 1設計（[DESIGN.md](docs/phase1/DESIGN.md) §3.1）の要約。コンパイルできるスケッチは `Spikes/Phase1APISketch` にある。実装時にSwiftの型制約・並行処理制約に合わせて調整する。
 
 ```swift
 @MainActor
-public protocol TestSystem {
+public protocol TestSystem<State, Action> {
     associatedtype State
     associatedtype Action
 
-    func snapshot() async throws -> State
     func send(_ action: Action) async throws
-    func reset() async throws
+    func awaitBoundary(budget: ObservationBudget) async -> BoundaryResult  // 境界に達するまで待つ（ヒント）
+    func currentBoundary() -> BoundaryResult                               // 同期の再判定
+    func snapshot() throws -> State                                        // 同期
+    func tearDown(_ end: TrialEnd) async -> IsolationReport               // 試行ごとにちょうど1回
 }
+
+/// sendが戻った時点で処理がすべて終わるシステム用。境界は常に観測可能、隔離も常に確認済みとする既定実装を持つ。
+@MainActor public protocol SynchronousTestSystem: TestSystem {}
 ```
 
-`@MainActor` は初期のUIロジック向けの簡略化。汎用コア全体をMainActorに固定する必要はない。Actor isolation、Sendable、スナップショットの値セマンティクスをPoCで検討する。特に `snapshot()` が返すStateに `Sendable` を要求するかどうかはTCAのStateとの相性に直結するため、Phase 1で判断する。
+システムは試行ごとにfactoryから新しく作る。`reset()` は持たない（Phase 1で決定。§16）。
+
+`@MainActor` は初期のUIロジック向けの簡略化。Phase 0のすべてのスパイクがこの構成で成立したので、Phase 1でも維持する。任意のactorへの一般化は後回しにする。
+
+**Phase 1で決めたこと**（[DESIGN.md](docs/phase1/DESIGN.md) §10）:
+- `snapshot()` は同期にする。ただし同期にするだけでは、判定の後にアダプターの中で中断して状態が進む実装を防げない（Phase 1のレビューで再現）。そこで探索器は、`awaitBoundary` から戻った後、中断点を挟まない1つの同期区間で `currentBoundary()` と `snapshot()` を続けて呼び、仕様を評価する。
+- `.quiescent` を返す既定実装は `SynchronousTestSystem` にだけ付ける。Effectを持つアダプターは、境界の判定を自分で実装しない限りコンパイルできない。
+- `Sendable` は要求しない。試行の全体はMainActorの上で動き、スナップショットを別のタスクへ渡さないため。代わりに、利用者が書くクロージャ（仕様、生成器、codec）を `@MainActor @Sendable` にする。結果型は、StateとActionが `Sendable` のときだけ `Sendable` になる。
 
 **Phase 0結果**:
 - Plain SwiftのPoC（[quiescence.md](docs/phase0/quiescence.md)）とvertical slice（[vertical-slice.md](docs/phase0/vertical-slice.md)）では、Store・ランタイム・探索器を `@MainActor` に置く構成で、境界判定・決定性・再生が成立した。
 - TCAでも形は合う。`Store` は状態を同期で読め、`send` はreducerを同期実行する（[tca.md](docs/phase0/tca.md)）。ただし次の2点を足す必要がある。
   - `Store.send` はEffectの完了を待たない。そのため `TestSystem` に、観測境界の結果を返す手段が要る（`send` の戻り値に含めるか、`settle()` を足す）。
   - Stateの前提条件を文書化する。`snapshot()` には実質 `@ObservableState` が必要。`Equatable` と `Sendable` の要否も書く。
-- `Sendable` を要求するかは未決定（§16）。探索器がスナップショットを別のタスクへ渡すなら、要求したほうが安全（tca.md の推奨）。
+- 1点目は、Phase 1で `awaitBoundary` / `currentBoundary` として設計した。2点目のうち `Equatable` と `Sendable` は要求しないと決めた（上記）。`@ObservableState` はPhase 2のアダプターの前提条件として書く。
+
+State の前提条件（文書化する。型では強制しない）: 値セマンティクス（スナップショットはシステムと可変の参照を共有しない。不変の参照は共有してよい）。`Equatable` と `Sendable` は要求しない。
 
 Adapter contract:
 
 - snapshotは観測時点の安定した値を返す。可変参照の共有を避ける。
+- `currentBoundary()` と `snapshot()` は同じ時点を表す。探索器の同期区間の間（MainActorを手放さない間）に、アダプターが入力・Effectからの Action・キャンセルを適用することはない。`currentBoundary()` は保持した古い判定ではなく、その時点の追跡状態から計算する。
 - sendは明示された観測境界まで操作を処理する。非同期Effectの全完了を暗黙に待たない。観測境界の定義は §9「Observation boundary (quiescence)」に従う。
-- resetは以前のタスク・依存状態・仮想時間・乱数状態を隔離する。可能なら試行ごとに新しいシステムをfactoryから生成する。
+- **隔離**: factoryは呼ばれるたびに、新しいシステムと、そのシステムだけが使う新しい依存（時計、乱数、記録先、ランタイム）を作る。キャッシュしたインスタンスや、試行をまたいで共有する可変の依存を返さない。
+- **終了の通知**: 作ったシステムには、試行の終わり方（完了、違反、観測不能、実行失敗、キャンセル、期限切れ）にかかわらず `tearDown` をちょうど1回呼ぶ。`TrialEnd` には終了の理由と、中断した操作を入れる。中断したときは、アダプターは新しい入力とEffectが作るActionの配送を止め、試行の依存を切り離してから、Effectをキャンセルする。
+- **隔離を確認できない場合**: `tearDown` が `IsolationReport.notConfirmed` を返したら（例: キャンセルに協力しないTaskが残りうる）、探索器は次の試行も次の縮小候補も始めない。
 - 実行失敗、仕様違反、タイムアウト、再現不能を区別する。
 - 非同期版では外部イベントの列挙・選択・処理完了の同期を別の能力として追加する。
 - キャンセルはアダプター／ランタイムを経由させ、明示的に記録する。`Task.isCancelled` から推測しない。経路によって観測結果が違うことをPhase 0で確認した（§9、§10）。
@@ -187,12 +204,12 @@ TCAなどのAction型には、ユーザー意図を表すAction（例: `.searchQ
 
 - Action選択、入力値生成、外部イベントの選択・完了順序、仮想時間の進行をすべて選択列上の値として表現する。
 - 選択列の区間削除・値の縮小（0方向）を行い、ジェネレーターを再実行して候補トレースを得る。これにより、Action列・入力値・イベント順序の縮小を単一の仕組みで扱える。
-- 再実行で範囲外となった選択値は、有効範囲の端に丸める（vertical sliceで採用）。vertical sliceは丸める前の値を記録しており、丸めた値で選択列を正規化するかはPhase 1で決める。
+- 再実行で範囲外となった選択値は、有効範囲の端に丸める（vertical sliceで採用）。vertical sliceは丸める前の値を記録していた。Phase 1では、縮小の候補で丸めた値を記録して選択列を正規化する（[DESIGN.md](docs/phase1/DESIGN.md) §4.1）。
 
 **Phase 0結果**（[vertical-slice.md](docs/phase0/vertical-slice.md)、[vertical-slice-review.md](docs/phase0/vertical-slice-review.md)）: 選択列に対する区間削除と値の縮小で、stale responseの反例が14手から4手に縮んだ（seed 42。探索7試行と縮小候補83回を合わせて0.02秒）。同じ仕様IDの違反だけを採用し、別の仕様違反に変わった候補を棄却できることも確かめた。一方、200 seedのうち21 seedでは、予算を増やしても5〜8手の局所最小で止まった。
 
 原因は、選択肢の意味が状態に依存することだと推測している（保留リクエストを添字で選ぶと削除後に別のIDを指すこと自体は確認済み）。Phase 1では次を行う。
-- 選択肢の意味を状態に依存させない。操作の種類は固定の列挙とし、その状態で選べない操作は丸めるか棄却する（どちらにするかはPhase 1で決める）。
+- 選択肢の意味を状態に依存させない。操作の種類は固定の列挙とし、その状態で選べない操作は棄却する（Phase 1で決定）。
 - 縮小の操作に、隣接値の入れ替えと、減少と調整の組み合わせを加える。
 - 複数seedでの縮小品質（例: 最小手数への到達率）を回帰の指標にする。
 
@@ -220,7 +237,7 @@ Seedや選択列だけではジェネレーターや実装の変更後に再現�
 
 Phase 0の結果、スキーマには次も含める。
 - 結果の種別、仕様ID、元の手数と縮小後の手数（`originalStepCount` / `shrunkStepCount`）、試行数を、それぞれ独立したフィールドにする。
-- 完了イベントには、リクエスト発行時の入力（またはそのダイジェスト）を記録し、再生時に照合する。照合しないと、実装が変わったときに別の入力への応答を再生しても気づけない。
+- 完了イベントには、リクエスト発行時の入力（またはそのダイジェスト）を記録し、再生時に照合する。照合しないと、実装が変わったときに別の入力への応答を再生しても気づけない。Phase 1では、このフィールドをスキーマv1に任意のまま予約しないことにした。後で必須にすると版が変わるため。スキーマv1のステップ種別は開いた集合とし（v1は `action` だけ。読み手は知らない種別を `unknownStepKind` で拒否する）、完了イベントの種別と必須フィールド、照合の仕様はPhase 3の受け入れ条件で定める（[DESIGN.md](docs/phase1/DESIGN.md) §5.1、§11）。
 - 再生結果には、入力の手数、実際に再生した手数、途中で止まった理由を入れる。
 - `notQuiescent` の理由コード（観測予算切れ、所有者不明の待機、制御外の子タスク、キャンセル）をスキーマで固定する。
 - 探索のcoverageと縮小のcoverageを、別のフィールドにする。
@@ -285,9 +302,14 @@ Phase 1のスコープでは、子タスクの制御待機は扱わず `notQuies
 - **制御外の待機**: 実時間、制御されていないI/O、追跡外のTaskは、直接検出できない前提とする。予算内に境界へ到達しない場合は `notQuiescent` として報告する。
 - **既存手法**: `withMainSerialExecutor` 等は、同期保証の根拠にしない（プロセス全体に作用する点も含め §5）。
 
-未解決（Phase 1で設計する）:
-- 観測予算が実時間なので、判定が実時間に依存しうる（vertical sliceのレビュー指摘）。予算超過の扱いと、実時間に依存しない判定の範囲を決める。
-- 所有者が不明な待機などを拒否するとき、アプリケーションに何を返すか（例外を投げるか、永久に停止させるか）。例外を投げると、アプリはそれを依存の失敗として処理し、状態が「失敗を受け取った後」に進んでしまう。
+Phase 0で残った2つの未解決事項は、Phase 1で次のように決めた（[DESIGN.md](docs/phase1/DESIGN.md) §6.3、§6.4）。
+
+- **実時間に依存する判定**: 実時間が入る場所を、観測予算・探索全体の期限・縮小の期限に限る。どれも単調時計で測り、チェック点で協力的に効かせる。予算切れが判定や縮小に影響した結果には `isTimingDependent` の印を付け、§12「同じseedなら同じ判定」の除外を機械で判定できるようにする。予算切れは「違反なし」に丸めず、既定では自動で再試行しない（フレークを隠しうるため）。同期システムは観測予算を消費しない。実時間に依存しない予算（ランタイムが数える処理のターン数など）は、Phase 3で検討する。
+- **拒否した待機**: アプリケーションに例外を返さず、試行の終わりまで停止させる。例外を返すと、アプリはそれを依存の失敗として処理し、状態が「失敗を受け取った後」に進んでしまうため。手順は次のとおり。
+  1. 拒否した時点で、試行の結果を `notQuiescent` に確定する。
+  2. 確定した後は、その試行でEffectが作るActionの配送を遮断する。
+  3. `tearDown` で、停止させている待機をちょうど1回だけ安全に解放する（例: `CancellationError` で再開する）。
+  4. 解放後に終了を確認できなければ、隔離を確認できないと報告する（§5）。
 
 ## 10. TCA integration
 
@@ -337,6 +359,8 @@ TestStoreの失敗報告やEffect受信の仕組みが探索・縮小に適さ�
 当初の計画: Phase 0の直後に、Plain Swift + 制御Dependencyで**stale responseバグを自動検出・縮小・再現する最小の縦方向スライス**を作る。Core MVP単体（Phase 0–2）は「Swift向けstateful PBT」に留まり、TestStoreの網羅的アサーションに対する優位性を示しにくい。差別化の仮説（非同期の完了順序探索）を早期に検証し、その結果をPhase 1以降の設計に反映する。このスライスは公開APIの確定を目的とせず、Phase 3で正式に作り直してよい。
 
 ### Phase 1 — Core MVP
+
+設計: [docs/phase1/DESIGN.md](docs/phase1/DESIGN.md)（独立レビュー: [DESIGN-review.md](docs/phase1/DESIGN-review.md)）。実装計画はPR単位に分け、複数のエージェントで並行して進める（DESIGN.md §9）。
 
 - 型付きAction generatorとseed付き探索。Spikes/VerticalSlice の選択列・探索器・縮小・トレースを土台に作り直す。
 - Invariant / Transition contract。
@@ -437,18 +461,33 @@ Phase 0の調査（[pbt-survey.md](docs/phase0/pbt-survey.md)。GitHubのメタ�
 | PBTライブラリ | 生成・縮小は選択列ベースで自前実装する | §14、[pbt-survey.md](docs/phase0/pbt-survey.md) |
 | TCAアダプター | Storeベース。TestStoreは回帰テストの生成先 | §10 |
 | 観測境界の実装方式とキャンセル契約 | §9 の定義と契約（resume済み・未消費、ランタイム経由のキャンセル、仮想Clockの登録、子タスクの検出） | §9 |
-| 範囲外の選択値 | 有効範囲の端に丸める（vertical sliceで採用）。正規化と、選べない操作を棄却するかはPhase 1で決める | §8 |
+| 範囲外の選択値 | 有効範囲の端に丸める（vertical sliceで採用）。正規化と選べない操作の扱いは下の「Phase 1の設計で決まったこと」 | §8 |
 | パッケージ分離 | 別パッケージを第一候補とし、traitsを代替とする | §4 |
+
+### Phase 1の設計で決まったこと
+
+詳細と付けた条件は [DESIGN.md](docs/phase1/DESIGN.md) §10。
+
+| 項目 | 決定 | 根拠 |
+| --- | --- | --- |
+| 最低OS | Core と Testing は macOS 14 / iOS 17。Taskの照合を使う Simulation のAPIだけに `@available(macOS 15, iOS 18, …)` を付ける | §9、DESIGN.md §2.2 |
+| `Sendable` | 要求しない。利用者のクロージャは `@MainActor @Sendable`。結果型は条件付きで `Sendable` | §5 |
+| 名称 | パッケージ `swift-statecheck`、モジュール `StateCheckCore` / `StateCheckTesting` で始める。名称確認の後、公開前に一括で決め直す | §4 |
+| 公開APIの形 | 自由関数 `explore` / `replay`、`TestSystem`、`Contract`、`expectNoViolations` / `expectViolation(of:)` | §6 |
+| 既定のseed | 固定（0）。探索の幅は明示のseedで広げる | §3 |
+| 選べない操作 | 種類は固定の列挙で記録し、再生時に選べなければ棄却する。範囲外の値は縮小の候補で丸めて記録する（正規化） | §8、DESIGN.md §4.1 |
+| `snapshot()` | 同期。判定と読み取りは探索器の1つの同期区間で行う | §5 |
+| 試行の隔離 | `reset()` を廃止し、試行ごとにfactoryで作る。`tearDown` をちょうど1回呼び、隔離を確認できなければ止まる | §5 |
+| 拒否した待機 | 試行の終わりまで停止させ、`tearDown` で一度だけ解放する | §9 |
+| Linux CI | Phase 1から Core と Testing をLinuxでビルド・テストする（ベストエフォート） | — |
+| 既定の予算・縮小品質の目標 | runs 100、maxSteps 30、観測予算 2 秒、縮小候補 1,000。最短到達率 95%。どれも暫定値で、Phase 1の測定の後に見直す | §12 |
 
 ### 未決定
 
-- StateCheckという名称の利用可能性とライセンス。
-- 最低Swiftバージョン、対応OS、Linux CIの範囲。Swift 6.4.2で検証済み。Taskの照合を使う場合はmacOS 15 / iOS 18以上が必要になる。それより古いOSを対象にするなら、代替手段が要る。
-- 選択列の詳細な表現（操作の種類の固定列挙、保留リクエストの指定方法、縮小の操作セット、範囲外の値での正規化）。§8 の方針をPhase 1で具体化する。
-- `snapshot()` のStateに `Sendable` を要求するか。
-- Trace codec、スキーマ、機密データの扱い。§8 で追加したフィールドを含めて、スキーマのバージョン1を確定する。
-- 実時間に依存しない観測予算の扱いと、待機を拒否するときにアプリへ返すもの（§9）。
-- 性能のベースラインと目標（§12）。
+- StateCheckという名称の利用可能性とライセンス（Phase 1の作業 N0 で確認する）。
+- 最低Swiftバージョン。Swift 6.4.2で検証済み。macOS 14 / iOS 17 での実機の動作は、Phase 1のCIで確かめる。
+- 実時間に依存しない観測予算（ランタイムが数えるターン数など）を足すか（Phase 3）。
+- 性能のベースライン（Phase 1で測る。§12）。
 - TCAの「協力的でないEffect」をどこまで扱うか。アンダースコア付きAPIへの依存を続けるか（§10）。
 - リリース方式。
 
