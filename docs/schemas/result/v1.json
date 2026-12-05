@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yuta24.github.io/swift-statecheck/schemas/result/v1.json",
+  "title": "statecheck.result v1",
+  "type": "object",
+  "required": ["format", "schemaVersion", "producer", "status", "timingDependent", "violations", "exploration", "omitted", "coverage"],
+  "properties": {
+    "format": {"const": "statecheck.result"},
+    "schemaVersion": {"const": 1},
+    "producer": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+    },
+    "status": {"enum": ["passed", "violation", "notQuiescent", "incomplete", "systemError", "invalidTrace"]},
+    "timingDependent": {"type": "boolean"},
+    "specification": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {"id": {"type": "string"}, "kind": {"type": "string"}, "message": {"type": "string"}}
+    },
+    "violations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["specificationID", "kind"],
+        "properties": {"specificationID": {"type": "string"}, "kind": {"type": "string"}, "message": {"type": "string"}}
+      }
+    },
+    "notQuiescent": {"type": "object"},
+    "incomplete": {"type": "object"},
+    "systemError": {"type": "object"},
+    "invalidTrace": {"type": "object"},
+    "exploration": {
+      "type": "object",
+      "required": ["seed", "runsConfigured", "runsExecuted", "maxSteps", "observationBudgetMilliseconds"],
+      "properties": {
+        "seed": {"type": "string", "pattern": "^[0-9]+$"},
+        "runsConfigured": {"type": "integer"},
+        "runsExecuted": {"type": "integer"},
+        "failingRunIndex": {"type": "integer"},
+        "runSeed": {"type": "string", "pattern": "^[0-9]+$"},
+        "maxSteps": {"type": "integer"},
+        "observationBudgetMilliseconds": {"type": "integer"}
+      }
+    },
+    "originalStepCount": {"type": "integer"},
+    "shrunkStepCount": {"type": "integer"},
+    "shrink": {"type": "object"},
+    "trace": {"$ref": "https://yuta24.github.io/swift-statecheck/schemas/trace/v1.json"},
+    "choices": {"$ref": "https://yuta24.github.io/swift-statecheck/schemas/choices/v1.json"},
+    "originalChoices": {"$ref": "https://yuta24.github.io/swift-statecheck/schemas/choices/v1.json"},
+    "observed": {
+      "type": "object",
+      "required": ["after"],
+      "properties": {"before": {}, "after": {}}
+    },
+    "omitted": {"type": "array", "items": {"type": "string"}},
+    "coverage": {"type": "object"},
+    "timings": {
+      "type": "object",
+      "required": ["explorationMilliseconds", "shrinkingMilliseconds"],
+      "properties": {
+        "explorationMilliseconds": {"type": "integer"},
+        "shrinkingMilliseconds": {"type": "integer"}
+      }
+    }
+  }
+}

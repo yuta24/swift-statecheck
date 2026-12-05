@@ -725,6 +725,7 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 | StateCheck 自身の 64 ビット値（`seed`、`runSeed`、選択列の `values`） | 10 進の **文字列**。言語や機械をまたいで値を失わない |
 | ペイロードの整数 | JSON の整数は、`Int64` に収まれば `.int`、`UInt64` にだけ収まれば `.uint` に、正確に復号する。`Double` への退避はしない。どちらにも収まらなければ `malformedDocument` |
 | ペイロードの小数 | `.double`。有限の値だけ。非有限は符号化の時点で `TraceEncodingFailure.nonFiniteNumber` |
+| 小数表記の数値の判定（PR-8a 再レビュー。2026-12-05 決定） | 読み手は数値を `Decimal` で読み、整数値なら上の整数の規則、そうでなければ `.double` にする。`Decimal` で表せない数（例: `1e-200`）は `Double` で読み、有限で絶対値が 1 未満なら `.double`、それ以外は `malformedDocument`。**制限**: 有効桁が 38 桁を超える数値は `Decimal` の精度に丸めてから整数かどうかを判定する（`1.000…0001`（45 桁）は `.int(1)`）。StateCheck の書き手はそのような値を出力しない。厳密な判定には JSON の自前の走査が要るので、Phase 1 では行わない |
 | 他言語との互換 | 2^53 を超える整数は、JavaScript などの読み手で精度を失う。移植性が要る ID は、codec で文字列にすることを推奨する（文書に書く） |
 | `null` とペイロードの欠落 | `payload` が省略 = ペイロードなし（`payload == nil`、`isRedacted == false`）。`"payload": null` = 値としての `null`（`.null`）。秘匿 = `"redacted": true` で `payload` は省略。`redacted: true` と `payload` が両方あれば `malformedDocument` |
 | キーの順序 | `sortedKeys` |

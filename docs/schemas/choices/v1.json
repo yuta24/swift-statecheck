@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yuta24.github.io/swift-statecheck/schemas/choices/v1.json",
+  "title": "statecheck.choices v1",
+  "type": "object",
+  "required": ["values", "stepEnds", "metadata"],
+  "properties": {
+    "values": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[0-9]+$"}
+    },
+    "stepEnds": {
+      "type": "array",
+      "items": {"type": "integer"}
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["format", "version", "prng", "drawMapping", "outOfRangePolicy", "disabledKindPolicy", "generatorFingerprint"],
+      "properties": {
+        "format": {"const": "statecheck.choices"},
+        "version": {"const": 1},
+        "prng": {"type": "string"},
+        "drawMapping": {"type": "string"},
+        "outOfRangePolicy": {"type": "string"},
+        "disabledKindPolicy": {"type": "string"},
+        "generatorFingerprint": {"type": "string"}
+      }
+    }
+  }
+}

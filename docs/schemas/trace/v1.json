@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yuta24.github.io/swift-statecheck/schemas/trace/v1.json",
+  "title": "statecheck.trace v1",
+  "type": "object",
+  "required": ["format", "schemaVersion", "steps"],
+  "properties": {
+    "format": {"const": "statecheck.trace"},
+    "schemaVersion": {"const": 1},
+    "expectation": {
+      "type": "object",
+      "required": ["status", "stepCount"],
+      "properties": {
+        "status": {"enum": ["passed", "violation", "notQuiescent", "incomplete", "systemError", "invalidTrace"]},
+        "specificationID": {"type": "string"},
+        "reasonCode": {"type": "string"},
+        "stepCount": {"type": "integer", "minimum": 0}
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": {"type": "string"},
+          "name": {"type": ["string", "null"]},
+          "actionKind": {"type": ["string", "null"]},
+          "payload": {},
+          "redacted": {"const": true}
+        },
+        "not": {"required": ["redacted", "payload"]},
+        "if": {"properties": {"kind": {"const": "action"}}},
+        "then": {"required": ["kind", "name"]},
+        "allOf": [
+          {
+            "if": {"properties": {"kind": {"const": "action"}}},
+            "then": {"properties": {"name": {"type": "string"}}}
+          }
+        ]
+      }
+    }
+  }
+}
