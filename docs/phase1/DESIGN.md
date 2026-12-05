@@ -2,8 +2,8 @@
 
 日付: 2026-12-05
 対象: CONCEPT.md §11 Phase 1（Core MVP）
-著者: Claude Opus 5.5（Task I で初版、Task K で改訂）
-状態: **改訂版。§10 の判断事項はユーザーが決定済み。** 独立レビュー（`docs/phase1/DESIGN-review.md`）の指摘を反映した。どこにどう反映したかは末尾の「改訂履歴」に対応表で示す。
+著者: Claude Opus 5.5（Task I で初版、Task K で改訂 1、Task T0r で改訂 2）
+状態: **改訂版。§10 の判断事項はユーザーが決定済み。** 独立レビュー（`docs/phase1/DESIGN-review.md`）の指摘を反映した。どこにどう反映したかは末尾の「改訂履歴」に対応表で示す。改訂 2 では、T0（`docs/phase1/prior-art.md`）の変更提案 1〜6 を反映した。新しいユーザーの判断事項を §10.1 に挙げる。
 
 この文書の API は、`Spikes/Phase1APISketch/` でコンパイルを確認した。本体の多くは `fatalError` のスタブで、`Gen` と `ActionKind` だけはクロージャの捕捉規則を型検査するために実際の本体を持つ。確認方法と結果は §3.0 に書く。根拠にした Phase 0 の資料はファイル名で示す。推測は「推測」と書く。
 
@@ -267,6 +267,7 @@ let cartSpecification = Specification<CartState, CartAction> {
 - **ID。** 文字列。`Specification` の中で一意。重複は `explore` / `replay` の開始時に `ConfigurationError.duplicateSpecificationID` を投げる（試行を 1 つも実行しない）。命名規則は推奨にとどめる（`feature.property` 形式）。
 - **報告順。** 同じ境界で、Invariant を宣言順、続けて Contract を宣言順に評価する。違反しても、その境界のすべての仕様を評価し、coverage に数える。最初の違反を *主違反* とし、`Counterexample.specificationID` と縮小の採用条件に使う。すべての違反は `violations` に報告順で入る。
 - **仕様の評価中の例外。** クロージャは `throws` にしない。
+- **仕様の中で `#expect` / `Issue.record` を呼ばない（利用者の制約。改訂 2）。** 違反は戻り値（`Evaluation` / `Bool`）だけで表す。理由と対象の範囲は §7.2。
 - **`message` は自由文。** 秘密を含みうるので、共有用の出力に載せるかは `OutputPolicy` で決める（§5.3）。
 - **Phase 3 の独立したオラクル。** Phase 3 では、`Transition` に Core が所有する型付きのイベント情報を足す（§6.1、§11.2）。`Transition` は struct なので、プロパティを足しても既存の契約は壊れない。`action` は最初から Optional にしてある。
 
@@ -343,7 +344,7 @@ ActionKind("rename", isEnabled: { !$0.notes.isEmpty }) { state in
 - フィンガープリントで検出できるのは、`version` と種類名の並びの変更だけ。**記録された選択値の意味を変える変更**（種類の追加・削除・並べ替え、カタログの内容や順序の変更、`Gen` の引き方の変更）をしたら、利用者が `version` を上げる。これは利用者の責任で、自動では検出できない。利用者向け文書に書く。
 
 - coverage には、種類ごとの生成回数と有効だった選択境界の数を数える（§3.5）。
-- **既存ライブラリとの関係。** pbt-survey.md の推奨どおり、生成・縮小は自前で実装する。Premise と SwiftQC のソース精読（§9 の T0）は、縮小パスの確定（PR-7）より前に行う。
+- **既存ライブラリとの関係。** pbt-survey.md の推奨どおり、生成・縮小は自前で実装する。T0 の結果: 縮小パスの P2〜P6 に相当するものは Premise にも SwiftQC にもない（P1 は両者より強い）。取り込む点・取り込まない点と、ソースの場所は [prior-art.md](prior-art.md) を参照。取り込んだ点は改訂 2 で §4.2、§4.7、§7.2、§8.2 に反映した（改訂履歴の改訂 2 の表）。コードは取り込んでいない。
 
 ### 3.4 `explore` の設定・予算・アルゴリズム
 
@@ -472,11 +473,22 @@ public struct ExplorationResult<State, Action> {
 
 縮小は、正規化した選択列に対する候補を作り、新しいシステムで再実行し、採用条件（§4.3）を満たす候補だけを残す。
 
+**縮小前の再現の確認（改訂 2。prior-art.md の提案 1）。** パスを始める前に、元の反例の選択列（正規形）を、新しいシステムで 1 回だけ再実行する。
+
+- 実行は、ほかの候補と同じ経路（`runCandidate`。寛容な読み取り）で行う。そのうえで、**主違反の仕様 ID と種別が元と同じ** で、かつ **記録された正規形（`values` と `stepEnds`）が元の選択列と一致する** ときだけ「再現した」とみなす。元の列は seed からの生成で記録した正規形なので、正規形が一致すれば、範囲外・途中で尽きた・ステップの区切りの不一致がどれも起きなかったことになり、厳密な読み取りと同じことを確かめられる。そのため、内部の境界（§9.1 の `runCandidate`）に読み方の引数を足さない。
+- この 1 回は候補として `maxCandidates` と `candidatesTried` に数え、`coverage.shrinking` にも数える。採用（`candidatesAccepted`、`acceptedByPass`）には数えない。前のチェック点 C4（キャンセル・期限）と、隔離の規則（§3.1。`.notConfirmed` なら `stoppedBy: isolationNotConfirmed`）は、ほかの候補と同じ。`maxCandidates == 0` なら確認もせず、`stoppedBy: candidateBudget` で終える。
+- **再現した**: 元の反例を現在の最良としてパスを始める（再実行の結果で置き換えない）。
+- **再現しなかった**: 縮小をせず、元の反例をそのまま返す。判定は `violated` のまま（元の試行で違反を観測したことは変わらない）。理由は `ShrinkStatistics.rejections` の **新しいキー** で表す。
+  - `originalChanged`: 再実行が違反したが、主違反の仕様 ID か種別が違う。
+  - `originalNotReproduced`: それ以外（違反しなかった、正規形が違う、観測不能、システムエラー、生成の棄却、途中で尽きた）。観測不能のうち実時間に依存するものは、ほかの候補と同じく `timingDependentRejections` にも数え、`isTimingDependent` を真にする（§3.4）。
+  - `stoppedBy` は `fixpoint`（「改善する候補がなかった」）にする。`ShrinkStatistics.StopReason` にケースを足すことと、結果に「再現性を確認できない」印を付けることは、公開 API の変更になるので、この改訂では行わず、§10.1 の判断事項 U1 にした。
+- 根拠: Premise の `failureNotReproducible` / `failureChanged`（prior-art.md「取り込む点」1）。Phase 1 の同期 fixture では決定性の前提（§3.4）から常に再現するはずだが、Phase 2（TCA）・Phase 3（非同期）で前提が崩れたときに、縮小の結果を誤って信用しないため。費用は候補 1 回分。
+
 **順序・重複除外・予算は固定する（レビュー中程度 3）。**
 
 - パスを P1 → P2 → P3 → P6 →（P4 → P5。後述の条件つき）の順に試す。どれかで改善したら P1 に戻る。どのパスも改善しなければ固定点で終える。
 - 各パスの中の候補の順序は、下の表の記述どおりに決定的にする。
-- 一度試した候補（`values` の列そのもの）は、もう一度試さない。重複は `rejections["duplicate"]` に数え、候補の予算は消費しない。重複の判定には集合を使うが、使うのは「含まれるか」の判定だけで、走査順は使わない。
+- 一度試した候補（`values` の列そのもの）は、もう一度試さない。重複は `rejections["duplicate"]` に数え、候補の予算は消費しない。重複の判定には集合を使うが、使うのは「含まれるか」の判定だけで、走査順は使わない。**集合には、元の反例の正規形と、採用した各正規形も入れる**（改訂 2）。現在の最良と同じ列は実行しない。P3 は、置き換える値が現在の値と同じ位置（例: 値が 0 の位置での「0」）では候補を作らず、次の位置へ進む。Premise では、値が 0 の位置で現在と同じ列を候補にし、採用条件に「小さいか」の比較がないため、同じ位置に留まる欠陥があった（prior-art.md §Premise 2.4。コードからの推論）。この 2 つの規則で、その形にならないことを T27（§4.7）で確かめる。
 - 全体の上限は `maxCandidates`。P5 と P6 には、それぞれパスごとの上限もある（表に記す）。
 
 | # | パス | 内容 | 狙い |
@@ -491,6 +503,14 @@ public struct ExplorationResult<State, Action> {
 - **採用するパスの条件（レビュー軽微 3）。** P1、P2、P3、P6 は既定で入れる。P6 は seed 9 型の回帰（T21）に必要なので、最初から入れる。P4 と P5 は、PR-10 の除外実験（そのパスを外したときの最短到達率と候補数）で寄与を示せた場合だけ残す。寄与がなければ削除し、`acceptedByPass` の記録だけを残す。
 - 旧案の P6（削除して後続 2 ステップを P5 の規則で調整）には、減らす方向の操作しかなかった。seed 9 では後続の payload がすべて 0 なので、減らす操作では 4 手の形を作れない（レビューの実測。§4.7）。
 
+**PR-10 で測る候補: P2 の変種「配列の長さと要素の同時削除」（改訂 2。prior-art.md の提案 2）。** 既定のパスには入れない。
+
+- 内容: `Gen.array(of:count:)` が記録した長さ（`count.lowerBound` からのオフセット）を 1 減らし、同時に要素 1 つ分の値の区間を削除する。後ろの要素から試す。
+- 理由: `Gen.array` は長さを先に引く（§3.3）。P2 で要素の値だけを削除すると長さが残り、後ろの値（次のステップの種類の添字など）が要素として読まれてずれる。長さと要素を同時に減らせば、ずれない。根拠は Premise の `collectionPass`（`ShrinkMachine.swift:71-88`）。
+- 必要な情報: 要素ごとの値の範囲。`Gen.array` が `ChoiceSource` に要素の境界を知らせ、試行ランナーが `TrialOutcome` に載せて縮小器に渡す。**公開型 `ChoiceSequence` には持たせない。** `ChoiceSequence` は合成された `Hashable`（`Choices.swift`）なので、格納プロパティを足すと等価性と重複除外の意味が変わる。JSON にも出さない。prior-art.md の提案は「`ChoiceSequence` の内部に記録」だったが、この理由で置き場所を変えた。
+- 判断: P4・P5 と同じく、PR-10 の除外実験（このパスを足したときの最短到達率と候補数）で寄与を示せた場合だけ残す。Phase 1 の fixture（Cart、SyncSearch）は配列の payload をほぼ使わないので、測定には `Gen.array` を使う合成の生成器が要る（PR-10 のテストの中に置く）。
+- 変えるファイル（採用する場合。PR-10 で、所有する PR との調整を説明に書く）: `Sources/StateCheckCore/Generation/Gen.swift`、`Choices/ChoiceSource.swift`（PR-1）、`Internal/Boundaries.swift` の `TrialOutcome`（PR-0）、`Exploration/TrialRunner.swift`（PR-6）、`Shrinking/`（PR-7）。
+
 ### 4.3 採用条件
 
 候補を採用するのは、次のすべてを満たすときだけ。
@@ -499,11 +519,11 @@ public struct ExplorationResult<State, Action> {
 2. 候補を寛容な読み取りで再実行し、記録された **正規形** を、現在の最良と比べて小さい。順序は (ステップ数, 選択値の数, 値の辞書順)。作った候補の列ではなく、再実行で得た正規形で比べる（レビュー重大 3）。
 3. 保存するのは、その正規形（冪等性を保つ）。
 
-棄却の理由（`ShrinkStatistics.rejections` のキー）: `passed`、`differentSpecification`、`differentKind`、`generationRejected`、`exhausted`（途中で尽きて違反しなかった）、`notQuiescent`、`systemError`、`notSmaller`、`duplicate`。`notQuiescent` のうち実時間に依存するものは、`timingDependentRejections` にも数え、結果全体の `isTimingDependent` を真にする（§3.4）。
+棄却の理由（`ShrinkStatistics.rejections` のキー）: `passed`、`differentSpecification`、`differentKind`、`generationRejected`、`exhausted`（途中で尽きて違反しなかった）、`notQuiescent`、`systemError`、`notSmaller`、`duplicate`。縮小前の再現の確認（§4.2）の結果として `originalNotReproduced`、`originalChanged`（改訂 2）。この 2 つは採用条件の棄却ではなく、縮小を始めなかった理由で、値は 0 か 1。`notQuiescent` のうち実時間に依存するものは、`timingDependentRejections` にも数え、結果全体の `isTimingDependent` を真にする（§3.4）。
 
 ### 4.4 予算
 
-- 既定は候補 1,000 回（`ShrinkConfiguration.maxCandidates`）。**暫定値**（D11）で、PR-10 で測ってから見直す。候補の回数は決定的な予算なので、同じ seed なら同じ縮小結果になる。
+- 既定は候補 1,000 回（`ShrinkConfiguration.maxCandidates`）。**暫定値**（D11）で、PR-10 で測ってから見直す。候補の回数は決定的な予算なので、同じ seed なら同じ縮小結果になる。縮小前の再現の確認（§4.2）の 1 回もこの予算に含む。
 - Phase 0 では予算 200 で、4 手にならなかった 23 seed のうち 8 seed が予算を使い切った。5,000 にしても 21 seed が 4 手にならなかった（vertical-slice-review.md 軽微 2 の表。レビューでも再現）。予算を増やしても質は上がらないので、改善はパスで行う。
 - 任意で実時間の上限（`timeLimit`）。これで止まった場合は `stoppedBy: timeLimit` を記録し、結果を実時間依存として扱う。
 - 縮小の候補も、それぞれ新しいシステムで実行し、`tearDown` を呼ぶ。隔離を確認できなければ、縮小を打ち切る（§3.1）。
@@ -571,8 +591,14 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 **回帰テスト T21**（PR-7 で追加）:
 
 - 入力: `SyncSearch` の添字版のバグ版と仕様 A、上の 5 手の選択列を元の反例として縮小器に直接渡す（探索を介さない）。
-- 合格条件: 4 手、主違反 `search.displayed-result-matches-query`、選択列が `[0,1,0,0,1,1,0,1,0,0]`、候補 200 以内、`acceptedByPass["deleteAndAdjust"] >= 1`。同じ入力で 2 回実行して、候補の数と結果が一致する。
+- 合格条件: 4 手、主違反 `search.displayed-result-matches-query`、選択列が `[0,1,0,0,1,1,0,1,0,0]`、候補 200 以内（縮小前の再現の確認の 1 回を含む。§4.2）、`acceptedByPass["deleteAndAdjust"] >= 1`。同じ入力で 2 回実行して、候補の数と結果が一致する。
 - 加えて、P3 の非単調な場合の決定性を合成の性質で確かめる（値が 1 と 8 のときだけ違反する性質で、8 から始めて 1 に縮む。2 回実行して同じ試行列になる）。
+
+**回帰テスト T27「値が 0 の位置の後ろの値も縮む」**（改訂 2。prior-art.md の提案 5。T21 と同じ PR-7 で追加）:
+
+- 入力: 合成の生成器（種類は 1 つ。`Gen.int(in: 0...15)` を 2 回引いて `(a, b)` を作る）と、「最後のステップの `b` が 1 以上なら違反」の Invariant。元の反例の選択列 `[0, 0, 8]`（種類の添字 0、`a = 0`、`b = 8`。1 手）を縮小器に直接渡す。先頭 2 つの位置はすでに 0。
+- 合格条件: 選択列が `[0, 0, 1]` に縮む。候補 50 以内（暫定。PR-7 で実測して固定する）。`runCandidate` に渡された列を記録し、**現在の最良と同じ列が一度も実行されない** こと（元の列 `[0, 0, 8]` も、採用後の `[0, 0, 1]` も、2 回目以降は渡されない）。同じ入力で 2 回実行して、試行列が一致する。
+- 目的: DESIGN.md の採用条件（§4.3 の「小さいか」の比較）と重複除外（§4.2）では Premise の欠陥（prior-art.md §Premise 2.4）は起きないはずだが、パスの候補の作り方が現在と同じ列を出すと、採用条件の実装を誤ったときに同じ位置で繰り返しになる。その退行を検出する。
 
 ---
 
@@ -872,6 +898,11 @@ extension ExplorationResult {
 
 - Core は `Issue.record` を呼ばない。`import Testing` もしない。
 - `StateCheckTesting` は、`explore` が返した後に、`passed` 以外なら `Issue.record` を **1 回だけ** 呼ぶ。文面には、状態、主違反の ID、元と縮小後の手数、seed と試行番号、実時間依存かどうかを入れる。仕様の `message` などの自由文は、`OutputPolicy` が許すときだけ入れる。
+- **再生用の選択列を文面に載せる（改訂 2。prior-art.md の提案 3）。** seed だけでは単一の試行を再現できない（§3.4 の 2）ので、`violated` なら縮小後の選択列を、`notQuiescent` / `systemError` なら観測不能の試行の選択列を、`statecheck.choices` v1 の JSON（メタデータと `generatorFingerprint` を含む。`sortedKeys`、1 行）として文面の 1 行に載せる。行は「`Replay choices: `」で始め、続く JSON を `ChoiceSequence` に復号すれば `replay(choices:)` にそのまま渡せる。codec がなくても作れる（`ChoiceSequence` 自身が `Codable`）ので、添付がない場合にも使える。
+  - 載せる条件: `OutputPolicy` が選択列を許す（`.redacted` や `includeChoices == false` では載せない。§5.3）、かつ値の数が 256 個以下（**暫定**。内部の定数で、公開の設定にはしない）。超えたら、行の代わりに「選択列は値が多いので省いた（添付の結果 JSON の `choices` を使う）」と書く。
+  - 根拠: Premise の再現用の blob（`ChoiceTrace.swift:64-68`、`FailureFormatter.swift:78-81`）。
+- **縮小前の再現の確認で再現しなかったとき**（§4.2。`shrink.rejections` に `originalNotReproduced` / `originalChanged` がある）は、文面に「元の反例は新しいシステムでの再実行で再現しなかった（または主違反が変わった）ので縮小していない。決定性の前提（§3.4）を確かめる」と書く。
+- **利用者のコードで `#expect` / `Issue.record` を呼ばない（改訂 2。prior-art.md の提案 4）。** 仕様（`Invariant` / `Contract`）、`isEnabled`、`generate` と `Gen` の本体、`TraceCodec` / `StateCodec`、アダプター（`TestSystem` の各メソッドと `makeSystem`）の中では、Swift Testing の issue を記録しない。探索と縮小は同じコードを何百回も実行するので、そこで記録した issue は試行・候補ごとに重複して残る。Core は Testing に依存しないので、それを検出も抑制もできない。違反は仕様の戻り値で、生成の失敗は `GenerationStop` で、システムの失敗は `throw` で表す。SwiftQC は縮小中の候補を `withKnownIssue(isIntermittent: true)` で囲んで抑えたが、利用者の本物の issue まで隠すので採らない（prior-art.md「取り込まない点」）。この制約は利用者向け文書（PR-11）に書く。型では強制できない。
 - `codec` があれば、出力方針を通した結果 JSON を `Attachment.record` で添付する。
 - **codec が失敗したとき**: 判定の issue は 1 件のまま記録し、添付は付けず、文面に「添付の生成に失敗した（`TraceEncodingFailure` のコード）」と書く。codec の失敗で、判定の issue が失われたり 2 件目の issue が増えたりしないようにする（レビュー中程度 12）。
 - `ConfigurationError` も 1 件の issue にして `nil` を返す。
@@ -924,7 +955,7 @@ extension ExplorationResult {
 | T13 | 並列実行での安定性 | 既定の並列実行で全テストを 10 回連続、Thread Sanitizer で 3 回連続、全件合格。`@Test(arguments:)` で多数の探索を同時に走らせ、逐次実行の結果と一致する | PR-12 |
 | T14 | 選択列の冪等性・正規化 | 記録された選択列を再生すると同じ列が記録される。縮小の候補では範囲外の値が丸めた値で記録される。無効な種類を指す選択列は棄却される | PR-1、PR-6 |
 | T15 | 性能のベースライン | 1 ステップあたりの時間、縮小の候補あたりの時間を記録する。合否には使わない | PR-10 |
-| T16 | Swift Testing 連携 | `issueReport` の文面と添付のバイト列を単体テストで検査する。`withKnownIssue` の `matching:` で、issue が 1 件であること、`sourceLocation` が呼び出し元であることを確かめる。codec が投げても判定の issue が 1 件残る。添付の実ファイルは、既知の失敗だけを含むテストを子プロセスの `swift test` で実行し、添付の出力先を指定して、ファイルの存在と JSON の内容を確かめる（出力先を指定するオプションの名前と挙動は PR-9 で確かめる。推測） | PR-9 |
+| T16 | Swift Testing 連携 | `issueReport` の文面と添付のバイト列を単体テストで検査する。`withKnownIssue` の `matching:` で、issue が 1 件であること、`sourceLocation` が呼び出し元であることを確かめる。codec が投げても判定の issue が 1 件残る。添付の実ファイルは、既知の失敗だけを含むテストを子プロセスの `swift test` で実行し、添付の出力先を指定して、ファイルの存在と JSON の内容を確かめる（出力先を指定するオプションの名前と挙動は PR-9 で確かめる。推測）。**改訂 2 の追加**: `.full` で値が 256 個以下なら、文面の `Replay choices: ` の行を復号して `replay(choices:)` に渡すと元の結果を再現する（`violated` と `notQuiescent` / `systemError` の各 1 例）。257 個以上なら行がなく、省いた旨の文がある。`.redacted` と `includeChoices == false` では行がない。`originalNotReproduced` / `originalChanged` を持つ結果で、再現しなかった旨の文がある（§7.2） | PR-9 |
 | T17 | 例（サンプル） | `Examples/CartExample` がビルドでき、README の例と一致する | PR-11 |
 | T18 | 境界の不可分性 | `ScriptedSystem` で、(1) `awaitBoundary` が判定後に中断し、その間に状態が進んでから戻る、(2) 戻った後の再判定が観測不能で、残りの予算で待ち直す、(3) 待機中に探索タスクがキャンセルされる、の各場合に、評価した状態と判定が同じ時点のものであり、(3) は `incomplete(cancelled)` になる | PR-3、PR-6 |
 | T19 | 試行の隔離 | 各中断経路（初期境界の前の `makeSystem` 後、`send` の途中、境界の待機中、`snapshot` の失敗、キャンセル、期限）で、`tearDown` がちょうど 1 回、正しい `TrialEnd` で呼ばれる。`.notConfirmed` で次の試行・候補を始めない。同じインスタンスを返す factory で `isolationNotConfirmed`。元の試行を閉じてから縮小が始まる | PR-6、PR-7 |
@@ -934,12 +965,14 @@ extension ExplorationResult {
 | T23 | 時間とキャンセル | 制御時計と明示的なゲートで、各チェック点のキャンセル・期限、§3.4 の優先順位、縮小中の予算切れが `isTimingDependent` に伝わることを確かめる | PR-6、PR-7 |
 | T24 | ワイヤ表現 | `Int64.min` / `Int64.max` / `UInt64.max` / `2^53 + 1` の往復、非有限数の失敗、`null` とペイロードの欠落の区別、`.codable` の未対応の符号化、知らない Action 名 | PR-8 |
 | T25 | 非 `Sendable` の利用例 | スケッチの `Notes.swift` と同等の例が Core のテストターゲットでコンパイルでき、探索が動く | PR-6 |
+| T26 | 縮小前の再現の確認（改訂 2） | §4.2。(1) 決定的な fixture: 確認の 1 回が `candidatesTried` と `coverage.shrinking` に数えられ、`candidatesAccepted` と `acceptedByPass` には数えられず、その後パスが動く。(2) 2 回目以降の `makeSystem` で振る舞いを変えるテスト内のシステム（呼び出し回数で分岐する factory。fixture のファイルは変えない）で、再実行が違反しない場合: 判定は `violated` のまま、反例は元のまま（`choices == originalChoices`）、`rejections["originalNotReproduced"] == 1`、`candidatesTried == 1`、`stoppedBy == .fixpoint`。正規形だけが変わる場合も同じ。(3) 再実行が別の仕様に違反する場合: `rejections["originalChanged"] == 1`。(4) 再実行が制御時計で観測予算切れの場合: `originalNotReproduced` に加えて `timingDependentRejections == 1`、`isTimingDependent == true`。(5) `maxCandidates == 0` で確認をせず `stoppedBy == .candidateBudget`、`candidatesTried == 0`。(6) 確認の再実行で `tearDown` が `.notConfirmed` なら `stoppedBy == .isolationNotConfirmed` | PR-7 |
+| T27 | 値が 0 の位置の後ろの値も縮む（改訂 2） | §4.7 | PR-7 |
 
 ### 8.3 CI（D10）
 
 - macOS（Xcode 27.2、Swift 6.4.2、`xcrun swift test`）: 全テスト。T13 の繰り返しと TSan は、夜間の別ジョブにしてもよい。
 - Linux（Swift 6.4 系。版は PR-0 で CI の設定に明記する）: Core と Testing のビルドとテスト（ベストエフォート）。Core のテストを独立したジョブにし、Testing の添付などプラットフォーム固有の部分とは別に合否を出す。
-- fixture の検出（T1–T3）と縮小品質（T11、T21）は、仕様の回帰テストとして常時実行する（CONCEPT §6、§12 の最後の段落）。
+- fixture の検出（T1–T3）と縮小品質（T11、T21、T27）は、仕様の回帰テストとして常時実行する（CONCEPT §6、§12 の最後の段落）。
 
 ---
 
@@ -988,12 +1021,12 @@ PR を単位にし、依存のない PR を別々のエージェントが並行�
 | PR-4 | Action generator と生成の単体検査 | PR-1 | `ActionKind` / `ActionGenerator`、固定の列挙、重みの検証と写像、フィンガープリントの正規の文字列。**システムを使わない** 生成の単体テスト（固定の状態の値に対する種類の選択、無効な種類の棄却、生成器の失敗の分類。T22 の生成器の部分）。`--filter GenerationTests` が合格 | M |
 | PR-5a | fixture の状態・reducer・仕様 | PR-2、PR-3 | §8.1 の各 fixture（`Scripted` を除く）の状態、Action、reducer（バグ版・修正版）、仕様。`SyncSearch` の 3 手以下の網羅で仕様 A の違反が 0 件、§4.6 の 4 手の具体トレースで違反、仕様 B の 3 手のトレースで違反（Action を直接 `send` するテスト。探索器を使わない）。`--filter FixtureTests` が合格 | M |
 | PR-5b | fixture の生成器 | PR-4、PR-5a | 各 fixture の `ActionGenerator`（`SyncSearch` は添字版と ID ごとの種類の版）。§4.7 の 5 手の選択列が、添字版で表の 5 手に復号されることの検査 | S |
-| PR-6 | 試行ランナーと探索（縮小なし） | PR-2、PR-3、PR-4、PR-5b | §3.4 のアルゴリズム、境界の手順、隔離、チェック点と優先順位、結果型、決定性の規則。縮小は PR-0 のスタブ（元の反例をそのまま返す）。T1–T3（Core 経由）、T4 (a)、T7、T9、T10、T14、T18、T19（縮小を除く）、T22、T23（縮小を除く）、T25。`--filter ExplorationTests` が合格 | L |
-| PR-7 | 縮小器 | PR-6、T0 | §4.2 のパス（P1、P2、P3、P6。P4・P5 は実装し、PR-10 の結果で残すかを決める）、§4.3 の採用条件、予算、統計、隔離の確認。T6、T19 の縮小の部分、T21、T23 の縮小の部分。`--filter ShrinkTests` が合格 | L |
+| PR-6 | 試行ランナーと探索（縮小なし） | PR-2、PR-3、PR-4、PR-5b | §3.4 のアルゴリズム、境界の手順、隔離、チェック点と優先順位、結果型、決定性の規則。縮小は PR-0 のスタブ（元の反例をそのまま返す）。T1–T3（Core 経由）、T4 (a)、T7、T9、T10、T14、T18、T19（縮小を除く）、T22、T23（縮小を除く）、T25。`--filter ExplorationTests` が合格。**改訂 2 の追加**: 縮小器に渡す `runCandidate` は、元の反例の選択列（正規形）を渡されたときにも寛容な読み取りで実行し、記録した正規形を `TrialOutcome.choices` に入れる（T26 の確認がこれに依存する）。縮小のスタブが返す統計値（`candidatesTried == 0` など）をテストで固定しない（PR-7 で再現の確認が候補を 1 回使うため） | L |
+| PR-7 | 縮小器 | PR-6、T0 | §4.2 の縮小前の再現の確認とパス（P1、P2、P3、P6。P4・P5 は実装し、PR-10 の結果で残すかを決める）、重複除外（元と採用した正規形を含む）、§4.3 の採用条件、予算、統計、隔離の確認。T6、T19 の縮小の部分、T21、T23 の縮小の部分、**T26、T27（改訂 2）**。`ShrinkStatistics` のドキュメントコメント（`Sources/StateCheckCore/Exploration/Results.swift`。PR-6 の所有）の棄却キーの一覧に `originalNotReproduced` / `originalChanged` を足し、`stoppedBy: fixpoint` が「再現しなかったので縮小しなかった」場合も含むことを書く（コメントだけの変更。PR の説明に書く）。`--filter ShrinkTests` が合格 | L |
 | PR-8 | トレース・スキーマ・再生・出力方針 | PR-6、N0 | 3 つの文書の Codable、`TraceCodec.codable` / `codable(name:)`、`StateCodec`、ワイヤ表現、`OutputPolicy`、3 つの `replay`、理由コードと優先順位、期待値との一致。T4 (b)、T5、T12、T20（Core の出力経路）、T24。`--filter TraceTests` が合格し、`DeterminismProbe` の 2 回の実行の出力が `cmp` で一致する | L |
-| PR-9 | Swift Testing 連携 | PR-6、PR-8 | `expectNoViolations` / `expectViolation` / `issueReport` / `recordIssue`、codec 失敗時の規則。T1–T3（Testing 経由）、T16、T20（issue の文面と添付）。`--filter StateCheckTestingTests` が合格 | M |
-| PR-10 | 縮小品質と性能のベースライン | PR-7 | T11 の仕組み、基準値ファイル、fixture ごとの検出率と最短到達率、P4・P5 の除外実験の結果、T15 の測定（`docs/phase1/baseline.md`）。D11・D12 の暫定値を見直す材料を、数値付きで書く | M |
-| PR-11 | サンプルと文書 | PR-9 | `Examples/CartExample`、README の導入例、State の前提条件、factory の条件、制約（§3.1、§6.4）、決定性の前提（§3.4）、`version` を上げる規則（§3.3）。T17 | S |
+| PR-9 | Swift Testing 連携 | PR-6、PR-8 | `expectNoViolations` / `expectViolation` / `issueReport` / `recordIssue`、codec 失敗時の規則。T1–T3（Testing 経由）、T16、T20（issue の文面と添付）。**改訂 2 の追加**: §7.2 の `Replay choices: ` の行（載せる条件と 256 個の上限）と、再現しなかった旨の文面。T16 の改訂 2 の追加分と、T20 で `.redacted` の `IssueReport.comment` にこの行がないこと。`--filter StateCheckTestingTests` が合格 | M |
+| PR-10 | 縮小品質と性能のベースライン | PR-7 | T11 の仕組み、基準値ファイル、fixture ごとの検出率と最短到達率、P4・P5 の除外実験の結果、P2 の変種（§4.2「PR-10 で測る候補」。改訂 2）の測定と採否、T15 の測定（`docs/phase1/baseline.md`）。D11・D12 の暫定値を見直す材料を、数値付きで書く | M |
+| PR-11 | サンプルと文書 | PR-9 | `Examples/CartExample`、README の導入例、State の前提条件、factory の条件、制約（§3.1、§6.4）、決定性の前提（§3.4）、`version` を上げる規則（§3.3）、利用者のコードで `#expect` / `Issue.record` を呼ばない制約（§7.2。改訂 2）。T17 | S |
 | PR-12 | 並列実行の安定性 | PR-9 | T13 を CI に入れる | S |
 | PR-P2 | Phase 2 の接続プローブ | PR-6 | 別パッケージ `Spikes/Phase2StoreProbe/` で、TCA の `Store` と `@ObservableState` を使う小さな Feature を Core の `TestSystem` に適合させ、Effect なしの Action と、開始・終了をアダプターで追える 1 つの Effect について、`explore` が動くことを確かめる。§11.1 の受け入れ条件のうち、プローブで確かめた項目と残った項目を `docs/phase1/connection-probes.md` に書く。product には入れない | M |
 | PR-P3 | Phase 3 の接続プローブ | PR-6、PR-8 | `StateCheckSimulationProbe`（product にしない）で、`@_spi(SimulationProbe)` の Core 側の候補 API（イベントの能力、`explore` / `replay` のオーバーロード、型付きのイベント情報、`TraceStep` の新しい種別）を、別ターゲットから実装できることを確かめる。Task 照合を使う API に `@available(macOS 15, …)` を付け、Core を macOS 14 のままビルドできること。既存の Action 専用の API のシグネチャが変わらないこと（PR-6 の公開 API と差分がないこと）。結果を `docs/phase1/connection-probes.md` に書く | M |
@@ -1043,6 +1076,14 @@ PR-0 ─┬─ PR-1 ── PR-4 ───────┐      │        │
 | D10 | Linux CI | (a) Phase 1 から Core と Testing を Linux でビルド・テスト（ベストエフォート） | Swift の版と確認範囲を CI に明記し、Core の合否を Testing の添付などとは別に出す。§8.3 |
 | D11 | 既定の予算 | runs 100、maxSteps 30、観測予算 2 秒、縮小候補 1,000 を **暫定値** とする | PR-10 の測定（修正した fixture の分布と実行コスト）の後に見直す。観測予算 2 秒は Effect を持つアダプターのためのもので、同期システムは消費しない、と意味を分けて書いた。§3.4、§4.4、§6.3 |
 | D12 | 縮小品質の目標 | 最短到達率 95% を **暫定目標** とする | 検出率と最短到達率を別に示す。seed 9 型の回帰と fixture ごとの基準値との比較を先に合格条件にする。PR-10 の測定の後に見直す。§4.5、§4.7 |
+
+### 10.1 ユーザーの判断事項（改訂 2 で追加。未決定）
+
+改訂 2 は、公開 API（`Spikes/Phase1APISketch/` と `Sources/StateCheckCore` の公開シグネチャ）を変えずに提案 1〜6 を反映した。公開 API の変更を伴う次の点は、変更せずにここに挙げる。
+
+| # | 事項 | 選択肢 | 推奨 |
+| --- | --- | --- | --- |
+| U1 | 縮小前の再現の確認（§4.2）で再現しなかったことを、公開の結果にどう示すか | (a) **現状のまま**: `ShrinkStatistics.rejections` のキー `originalNotReproduced` / `originalChanged` と、`stoppedBy: fixpoint` で表す。公開 API の変更なし。利用者は文字列のキーを調べる必要があり、`stoppedBy` だけでは「縮小しなかった」ことが分からない。(b) `ShrinkStatistics.StopReason` に `originalNotReproduced` / `originalChanged` を足す。公開の `enum` へのケースの追加なので、利用者の網羅的な `switch` が壊れる（ライブラリ進化モードでないため）。JSON の `shrink.stoppedBy` の値も増える（読み手が値を列挙していれば、スキーマの版の扱いを決める必要がある）。(c) `ExplorationResult`（または `Counterexample`）に「再現性を確認できなかった」印（例: `isReproductionUnconfirmed: Bool`、JSON では任意フィールド）を足し、`isTimingDependent` と同じく §12 の比較から機械的に除外できるようにする。公開の struct へのプロパティの追加なので既存のコードは壊れない（初期化子は内部）が、公開 API とスキーマの追加になる | Phase 1 は **(a)**。Phase 1 の同期 fixture では再現しないことが起きない前提で、実データがない。Phase 2 の TCA アダプターで非決定性が実際に観測されたら、PR-6 の公開 API を固める前ではなく Phase 2 の開始時に (c) を検討する（推測: (b) より (c) のほうが既存の利用者への影響が小さい）。(b) か (c) を Phase 1 で選ぶなら、PR-6 のマージ前に決める（`Results.swift` と §5.2 のスキーマを PR-6・PR-8 で変えるため） |
 
 ---
 
@@ -1097,6 +1138,34 @@ PR-0 ─┬─ PR-1 ── PR-4 ───────┐      │        │
 | --- | --- | --- |
 | 2026-12-05 | 初版 | Task I。設計案と判断事項 D1〜D12 |
 | 2026-12-05 | 改訂 1 | Task K。独立レビュー（DESIGN-review.md）の重大 5 件・中程度 12 件・軽微 6 件を反映。§10 を決定事項に書き換え、§9 の実装計画を組み直し、§4.2 の P3・P6 と §4.7 の seed 9 型の回帰を追加、§11・付録 B を新設。スケッチを最低 OS macOS 14 に下げ、非 `Sendable` の利用例を追加 |
+| 2026-12-05 | 改訂 2 | Task T0r。T0（`docs/phase1/prior-art.md`）の「DESIGN.md への変更提案」1〜6 を反映。公開 API は変えていない。公開 API の変更を伴う点は §10.1 の U1 にした。テスト T26・T27 を追加 |
+
+### 改訂 2: prior-art.md の変更提案への対応表
+
+| 提案 | 反映した場所 | どう反映したか | 提案との違い |
+| --- | --- | --- | --- |
+| 1 縮小前の再現の確認 | §4.2「縮小前の再現の確認」、§4.3（棄却キー）、§4.4、§4.7 の T21、§7.2（文面）、§8.2 の T26、§9.2 の PR-6・PR-7、§10.1 の U1 | 元の選択列を新しいシステムで 1 回再実行し、主違反の ID・種別と正規形が一致すれば縮小を始める。一致しなければ縮小せず元の反例を返し、`rejections` の `originalNotReproduced` / `originalChanged` で示す。`maxCandidates` に数える | 提案は「厳密な読み取り」で再実行するとしていた。内部の境界 `runCandidate` に読み方の引数を足さずに済むよう、寛容な読み取り＋正規形の一致で同等の確認をする形にした。結果の印（`isTimingDependent` と同様のもの）と `StopReason` の追加は公開 API の変更なので行わず、U1 にした |
+| 2 P2 の変種（長さと要素の同時削除） | §4.2「PR-10 で測る候補」、§9.2 の PR-10 | 既定のパスに入れず、PR-10 の除外実験で寄与を示せた場合だけ残す候補にした。変えるファイルを列挙した | 提案は要素の範囲を「`ChoiceSequence` の内部」に記録するとしていた。`ChoiceSequence` は合成された `Hashable` なので、格納プロパティを足すと等価性と重複除外が変わる。`ChoiceSource` → `TrialOutcome` で渡す形に変えた |
+| 3 issue の文面に選択列 | §7.2、§8.2 の T16、§9.2 の PR-9 | `Replay choices: ` で始まる 1 行に `statecheck.choices` v1 の JSON を載せる。`OutputPolicy` が許し、値が 256 個以下（暫定）のときだけ。観測不能・システムエラーの試行の選択列も対象 | 上限は内部の定数にし、公開の設定にしない |
+| 4 利用者のコードで `#expect` を呼ばない | §7.2（本文）、§3.2「決めたこと」（参照）、§9.2 の PR-11 | 対象（仕様、`isEnabled`、`generate`、`Gen`、codec、アダプター）、理由、代わりの表し方を書き、利用者向け文書に入れる | — |
+| 5 値が 0 の位置の後ろの値も縮む回帰テスト | §4.2（重複除外の集合に元と採用した正規形を入れる、P3 は同じ値の候補を作らない）、§4.7 の T27、§8.2、§8.3、§9.2 の PR-7 | 合成の性質で `[0, 0, 8]` → `[0, 0, 1]`、現在の最良と同じ列を実行しないことを確かめる | 提案の例（「2 番目が 8 のときに違反し、1 まで縮む」）は、8 のときだけ違反する性質では 1 に縮まないので、「`b` が 1 以上なら違反」に変えた。重複除外の集合の中身を明記した |
+| 6 §3.3 末尾の既存ライブラリとの関係 | §3.3 末尾 | T0 の結果と prior-art.md への参照に置き換えた | — |
+
+### 改訂 2: 実装済みのコードとの整合
+
+PR-0〜PR-5a のコード（2026-12-05 時点の `main`、コミット `9413dca`）を読み、改訂 2 と矛盾しないかを確かめた。コードは変えていない。
+
+| コード | 改訂 2 との関係 | 必要な変更 |
+| --- | --- | --- |
+| `Sources/StateCheckCore/Internal/Boundaries.swift` の `ShrinkInterruption`（`cancelled` / `timeLimit`） | 矛盾しない。再現の確認は、ほかの候補と同じく C4 の後に行うので、C4 の結果の種類は増えない | なし |
+| 同ファイルの `TrialOutcome`、`ShrinkOutcome` | 矛盾しない。確認に要る `verdict`、`violations`、`choices`（正規形）、`isolation` は揃っている | P2 の変種を採用する場合だけ、`TrialOutcome` に要素の範囲を足す（PR-10。PR-0 の所有） |
+| `Sources/StateCheckCore/Shrinking/Shrink.swift` の `shrink` のシグネチャとスタブ | 矛盾しない。確認は既存の `runCandidate(ChoiceSequence, deadline)` で行える。スタブは `candidatesTried: 0`、`stoppedBy: .fixpoint` / `.disabled` を返すが、PR-7 の実装では有効時に確認で 1 回使う | PR-7 で本体を実装する（予定どおり）。PR-6 のテストはスタブの統計値を固定しない（§9.2 の PR-6） |
+| `Sources/StateCheckCore/Exploration/Results.swift` の `ShrinkStatistics`（`rejections: [String: Int]`、`StopReason`） | 矛盾しない。新しいキーは開いた辞書に入る。ドキュメントコメントの棄却キーの一覧が古くなる | PR-7 でコメントを更新する（PR-6 の所有。§9.2 の PR-7）。`Spikes/Phase1APISketch/Sources/StateCheckCore/Results.swift` の同じコメントは、スケッチを更新し続けるなら合わせる（任意） |
+| `Exploration/Exploration.swift` の `ShrinkConfiguration.maxCandidates`（`>= 0`） | 矛盾しない。`0` のときは確認もしない（§4.2） | なし |
+| `Choices/ChoiceSource.swift` の `init(lenient:)` | 矛盾しない。確認は寛容な読み取りで行う | なし |
+| `Choices/Choices.swift` の `ChoiceSequence`（合成された `Hashable`） | 提案 2 の原案（`ChoiceSequence` の内部に記録）とは合わないので、置き場所を変えた（上の表） | P2 の変種を採用する場合だけ、`Gen.swift`・`ChoiceSource.swift`（PR-1）、`TrialRunner.swift`（PR-6）を変える（PR-10） |
+| `Sources/StateCheckTesting/StateCheckTesting.swift` の `IssueReport` | 矛盾しない。選択列の行と再現しなかった旨は `comment` の内容だけの変更 | PR-9 で実装する（予定どおり） |
+| `Sources/StateCheckFixtures/` | 改訂 2 は fixture を足さない。T26 の非決定的なシステムと T27 の合成の生成器は、それぞれのテストの中に置く | なし |
 
 ### レビュー指摘への対応表
 
