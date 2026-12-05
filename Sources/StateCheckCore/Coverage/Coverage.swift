@@ -88,6 +88,9 @@ public struct Coverage: Sendable, Hashable, Codable {
         }
     }
 
+    /// Counts a failed selection attempt at a boundary with no enabled kinds.
+    mutating func recordSelectionAttemptWithoutEnabledKinds() { selectionBoundaries += 1 }
+
     /// Counts an action of `kind` chosen and sent.
     mutating func recordGenerated(kind: String) {
         actionKinds[kind, default: ActionKindCounts()].generated += 1
@@ -113,10 +116,9 @@ public struct Coverage: Sendable, Hashable, Codable {
 }
 
 extension TrialStop {
-    /// Whether the last observed boundary of a trial that ended this way is a selection boundary
-    /// (DESIGN.md §3.5): selection was attempted there. Not counted: replay that consumed its whole
-    /// input (nothing was selected), `maxSteps` reached, a violation at the boundary, and stops
-    /// without a new observed boundary.
+    /// Used by `TrialExecution.complete(at:)` to count a terminal selection boundary that has
+    /// yet to be recorded. The runner records attempted selections separately, including those
+    /// followed by a generation error, cancellation, or a time limit.
     var countsAsSelectionBoundary: Bool {
         switch self {
         case .deadEnd, .choicesExhausted, .generationRejected: true

@@ -21,7 +21,14 @@ public enum Verdict: Sendable, Hashable {
     case invalidTrace(InvalidTraceReason)
 
     public var status: Status {
-        fatalError("PR-6")
+        switch self {
+        case .passed: .passed
+        case .violated: .violation
+        case .notQuiescent: .notQuiescent
+        case .incomplete: .incomplete
+        case .systemError: .systemError
+        case .invalidTrace: .invalidTrace
+        }
     }
 
     public enum Status: String, Sendable, Hashable, Codable {
@@ -99,6 +106,8 @@ public struct InconclusiveTrial<State, Action> {
     public var runIndex: Int
     public var runSeed: UInt64
     public var lastObservedState: State?
+    /// A `systemError` in phase `.generate` cannot be reproduced from these choices because
+    /// the failing step's values are still uncommitted when generation fails.
     public var choices: ChoiceSequence
     public var interruptedOperation: InterruptedOperation?
 }
@@ -125,6 +134,9 @@ public struct ShrinkStatistics: Sendable, Hashable, Codable {
 public struct ExplorationResult<State, Action> {
     public var verdict: Verdict
     public var configuration: ExplorationConfiguration
+    /// Number of trials that called `makeSystem`, including calls that threw or returned a reused
+    /// instance. A trial stopped at checkpoint C1, before the factory call, contributes zero.
+    /// When there is a recorded failing trial, `failingRunIndex == runsExecuted - 1`.
     public var runsExecuted: Int
     public var counterexample: Counterexample<State, Action>?
     public var inconclusive: InconclusiveTrial<State, Action>?
