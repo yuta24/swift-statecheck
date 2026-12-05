@@ -307,6 +307,20 @@ struct TraceTests {
         #expect(replayed.stopReason == .cancelled)
     }
 
+    @Test func cancellationBeforeInitialObservationOfEmptyTraceIsCancelled() async throws {
+        let replayed = try await Task { @MainActor in
+            let specification = Specification<Int, Int> { Invariant("non-negative") { $0 >= 0 } }
+            return try await replay(Trace<Int>(steps: []), specification: specification) {
+                BoundaryCancellingSystem()
+            }
+        }.value
+        #expect(replayed.verdict == .incomplete(.init(code: .isolationNotConfirmed)))
+        #expect(replayed.inputStepCount == 0)
+        #expect(replayed.sentStepCount == 0)
+        #expect(replayed.observedStepCount == 0)
+        #expect(replayed.stopReason == .cancelled)
+    }
+
     // 13 / T12
     @Test func choiceBoundaryAndExhaustion() async throws {
         let boundary = try await replay(choices: cartChoices([0], [2]), specification: Cart.specification, actions: Cart.generator) {
@@ -672,6 +686,20 @@ struct TraceTests {
         func tearDown(_ end: TrialEnd) async -> IsolationReport {
             .notConfirmed(reason: "Test isolation could not be confirmed.")
         }
+    }
+
+    @MainActor
+    private final class BoundaryCancellingSystem: TestSystem {
+        func send(_ action: Int) async throws {}
+        func snapshot() -> Int { 0 }
+        func tearDown(_ end: TrialEnd) async -> IsolationReport {
+            .notConfirmed(reason: "Test isolation could not be confirmed.")
+        }
+        func awaitBoundary(budget: ObservationBudget) async -> BoundaryResult {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return currentBoundary()
+        }
+        func currentBoundary() -> BoundaryResult { .quiescent }
     }
 
     @MainActor

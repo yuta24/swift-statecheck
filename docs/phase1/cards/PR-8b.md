@@ -131,7 +131,7 @@ extension OutputPolicy {
 | `inputStepCount` | 引数の `inputStepCount` |
 | `sentStepCount` | `outcome.sentStepCount` |
 | `observedStepCount` | `outcome.end?.lastObservedStepCount ?? 0`（初期境界は数えないので、最後に観測した境界の手数がそのまま「ステップの後に観測した境界の数」になる） |
-| `stopReason` | `verdict` から: `.passed` → `.completed`、`.violated` → `.violation`、`.notQuiescent` → `.notQuiescent`、`.systemError` → `.systemError`、`.invalidTrace` → `.invalidTrace`、`.incomplete(c)` で `c == .cancelled` → `.cancelled`、`c == .isolationNotConfirmed` → `.completed`（全ステップを送って観測した後に `tearDown` が `.notConfirmed` を返した場合。作業中の PR-6 の `runTrial` は、違反などのない試行でこの判定を返す。判定は書き換えずにそのまま返す）。`c == .explorationTimeLimit` は `deadline == nil` なので起きない。起きたら `.cancelled` にし、§8 の見直し点として報告する |
+| `stopReason` | `verdict` から: `.passed` → `.completed`、`.violated` → `.violation`、`.notQuiescent` → `.notQuiescent`、`.systemError` → `.systemError`、`.invalidTrace` → `.invalidTrace`、`.incomplete(c)` で `c == .cancelled` → `.cancelled`、`c == .isolationNotConfirmed` → 全ステップを送り、最後のステップの後の境界まで観測していれば `.completed`、それより前なら `.cancelled`（全ステップを送って観測した後に `tearDown` が `.notConfirmed` を返した場合、判定は書き換えずにそのまま返す。それより前の取り消しでは、判定が `incomplete(isolationNotConfirmed)` でも停止理由は `.cancelled`。0 手では、初期境界を観測したかどうかを条件にする。作業中の PR-6 の `runTrial` は、違反などのない試行でこの判定を返す。判定は書き換えずにそのまま返す）。`c == .explorationTimeLimit` は `deadline == nil` なので起きない。起きたら `.cancelled` にし、§8 の見直し点として報告する |
 | `expectation` | `expectation` が `nil`、または `verdict` が `.invalidTrace` なら `nil`。それ以外は `matchExpectation(...)` |
 | `steps` | `outcome.steps` |
 | `lastObservedState` | `outcome.lastObservedState` |
@@ -156,6 +156,8 @@ extension OutputPolicy {
 2. `trace.steps` の中に `kind != .action` または `action == nil` のステップがあれば、最初のものについて `invalidReplayResult(InvalidTraceReason(code: .unknownStepKind, stepIndex: i), inputStepCount: trace.steps.count, ...)`（Phase 1 では起きない。防御）。
 3. `runReplay(input: .trace(trace), inputStepCount: trace.steps.count, expectation: trace.expectation, ...)`。
 
+（改訂注記。Phase 1 監査）現行の実装（`Sources/StateCheckCore/Replay/Replay.swift`）では、`kind != .action` のステップだけが `unknownStepKind` になり、`kind == .action` で `action == nil` のステップは `malformedDocument`（`stepIndex: i`）になる。
+
 ### 4.5 `replay(choices:)`
 
 1. §4.1（`actions` あり）。
@@ -176,6 +178,8 @@ extension OutputPolicy {
 3. 失敗なら `invalidReplayResult(reason, inputStepCount: 0, ...)`。
 4. `Trace(document:codec:)`。`TraceDecodingFailure` なら `invalidReplayResult(failure.reason, inputStepCount: document.steps.count, ...)`。
 5. `runReplay(input: .trace(trace), inputStepCount: trace.steps.count, expectation: trace.expectation, ...)`。
+
+（改訂注記。Phase 1 監査）現行の実装（`Sources/StateCheckCore/Replay/ReplayRunner.swift` の `decodeTraceDocument(fromJSON:)`）では、2. の冒頭の「文書全体を `TraceValue` として復号する」の代わりに、ヘッダー（`format`・`schemaVersion`、結果の文書なら `trace` キー）と必要なメンバーだけを先に読む。そのため、再生に関係しないメンバーの巨大な数値や非対応の値で失敗しない。
 
 ### 4.7 `Trace.init(document:codec:)`
 
@@ -201,6 +205,8 @@ extension OutputPolicy {
 3. `metadata` の値を `ChoiceMetadata` として復号する（`value.decode(as: ChoiceMetadata.self)`）。失敗 → `choiceMetadataMismatch`（PR-1 レビュー中程度 1、DESIGN §5.4 の 2026-12-05 の追記）。
 4. 全体を `ChoiceSequence` として復号する（`StateCheckJSON.decode(ChoiceSequence.self, from:)`）。失敗 → `malformedDocument`。
 5. どれも `stepIndex: nil`、`detail: nil`。
+
+（改訂注記。Phase 1 監査）現行の実装（`Sources/StateCheckCore/Output/ChoiceSequenceJSON.swift`）では、1. の「全体を先に `TraceValue` として復号する」の代わりに、`metadata` の有無と復号可能性だけを検査する専用の struct で先に読み、その後に `ChoiceSequence` として復号する。既知の型で未対応の `metadata` の値（`format`・`version`・`prng`・`drawMapping`）はここでは復号でき、`replay(choices:)` が報告する。
 
 ### 4.9 `OutputPolicy.resolved` と `omittedItems`
 
@@ -259,6 +265,8 @@ includeErrorDescriptions, includeTimings はそのまま
 `let (seconds, attoseconds) = duration.components; return seconds * 1_000 + attoseconds / 1_000_000_000_000_000`（`Int64`。切り捨て）。
 
 ### 4.13 DeterminismProbe（`Sources/DeterminismProbe/main.swift`）
+
+（改訂注記。Phase 1 監査）現行の `main.swift` は、このカードの Cart と SyncSearch に `ThrowingSystem` を加えた **3 つ**の結果文書を 1 行ずつ出す。codec は Cart と SyncSearch が `.codable`、ThrowingSystem が `codable(name:)`。CI のステップ（2 回の実行と `cmp`）はこのカードのとおり変わっていない。
 
 ```swift
 import StateCheckCore
@@ -320,7 +328,7 @@ for bytes in [
 | D-8b-7 | `counterexampleTrace` は `systemError(generate)` では `nil` | 具体的トレースには生成がないので、その結果を再現できない |
 | D-8b-8 | `TraceStep.kindName` は、トレースから復号したステップでは `nil` | `Trace.swift` の既存のドキュメントコメントに従う |
 | D-8b-9 | `ConfigurationError.invalidBudget` の文字列は `"observationBudget.wallClock"` | 作業中の PR-6 の `explore` の検査と同じ文字列。PR-6 のマージ版で変わっていたら、PR-6 に合わせる（§8 の見直し点） |
-| D-8b-11 | 再生で `tearDown` が `.notConfirmed` を返したときは、`runTrial` の判定（`incomplete(isolationNotConfirmed)`）をそのまま返し、`stopReason` は `.completed` | 再生には次の試行がないが、隔離を確認できなかったことを利用者に知らせる手段は判定しかない。全ステップは送って観測しているので、停止理由は `completed` |
+| D-8b-11 | 再生で `tearDown` が `.notConfirmed` を返し、試行の判定が `passed` または `incomplete` だったとき（`runTrial` が判定を `incomplete(isolationNotConfirmed)` にする場合。`violated` / `systemError` などはそのまま返り、停止理由もその判定に従う）は、`runTrial` の判定（`incomplete(isolationNotConfirmed)`）をそのまま返し、`stopReason` は `.completed`。ただし `.completed` になるのは、全ステップを送って最後のステップの後の境界まで観測したときだけ。それより前なら `stopReason` は `.cancelled`（判定は常に `incomplete(isolationNotConfirmed)` のまま） | 再生には次の試行がないが、隔離を確認できなかったことを利用者に知らせる手段は判定しかない。全ステップは送って観測しているので、停止理由は `completed`。それより前の取り消しでは、判定が `incomplete(isolationNotConfirmed)` でも停止理由は `.cancelled`。0 手では初期境界の観測を条件にする |
 | D-8b-10 | 別プロセスでの比較はテストではなく CI のステップと手元のコマンドで行う | `swift test` の中から `swift run` を呼ぶとビルドのロックで止まりうる。テストから実行ファイルの場所を探す方法はプラットフォームごとに違う（PR-0-review 軽微 3） |
 
 （PR-8b レビュー軽微 5 で追記）結果の文書の再生では、`trace` 以外の既知のフィールド（`status` など）の型を調べない。DESIGN §5.4 の「必須フィールドの欠落」は、結果の文書では `trace` にだけ適用する（テスト 2 が `"status": false` を受け付けることを固定している）。

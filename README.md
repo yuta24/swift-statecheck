@@ -38,7 +38,7 @@ targets: [
 
 ## Quick start
 
-The snippets assume `import CartExample`, `import StateCheckCore`, `import StateCheckTesting`, and `import Testing`. The complete code is in `Sources/Examples/CartExample` and `Tests/AcceptanceTests/ExampleTests.swift`; run it with `swift test`.
+The snippets assume `import CartExample`, `import StateCheckCore`, `import StateCheckTesting`, and `import Testing`. The complete code is in `Sources/Examples/CartExample` and `Tests/AcceptanceTests/ExampleTests.swift`; run it with `swift test`. Note that `CartExample` is a sample bundled with this repository (a target, not a product), so it is not importable from outside; in your own code, replace it with your own types.
 
 The example is a small shopping cart. Its `allowsZeroQuantity` variant has an intentional bug: decrementing the last unit leaves the item in the cart with quantity 0, which the specification catches.
 
@@ -182,9 +182,15 @@ struct CartExampleTests {
 
 The issue message contains the status, the ID of the primary violation, the number of steps before and after shrinking, the exploration seed and the failing run number, and whether the result depends on real time. When the output policy allows choices and the choice sequence has at most 256 values (currently), the message also contains a line beginning with `Replay choices: `; read it with `ChoiceSequence(jsonBytes: Array(json.utf8))` and pass the result to `replay(choices:specification:actions:makeSystem:)` to reproduce that single attempt. The run seed is for diagnostics only: passing it to `ExplorationConfiguration.seed` does not reproduce the same attempt. When you pass a codec, the resulting JSON (`statecheck.result` v1) is attached to the issue.
 
+A generator failure (`systemError` with phase `.generate`) is the exception: the values of the failing step are still uncommitted, so it cannot be replayed from a choice sequence and the issue shows a note instead of a `Replay choices:` line. When the result JSON is attached, its `trace` is absent (a concrete trace cannot represent generation), and its `choices`, if the output policy includes them, holds only the values committed before the failure. Replaying those `choices` runs only the steps before the failing one, so it typically reports `.passed` rather than the generator failure.
+
 ## Replaying a saved trace
 
 A concrete trace (`statecheck.trace` v1) can be replayed without a seed or a generator. Check the result's `expectation`: it is `.reproduced`, or `.notReproduced(reason)` when the replay did not match. When the trace is broken, from an unknown version, or redacted, decoding problems are not reported by throwing: the result's `verdict` is `.invalidTrace(reason)`, and `expectation` is `nil`.
+
+Replay takes its own `observationBudget`; pass the same budget the exploration used, otherwise the replay may stop at a different boundary and report a different result. Error descriptions also do not survive the round trip: the exploration verdict carries `errorDescription` only when `includeErrorDescriptions` is enabled, and a replay's verdict has `errorDescription == nil` even when the saved trace's `expectation` is `.reproduced`.
+
+If the saved JSON is read in other languages, note that integers above 2^53 can lose precision in runtimes such as JavaScript: codecs that need portable IDs should encode them as strings.
 
 <!-- snippet: cart-replay -->
 ```swift
@@ -231,7 +237,7 @@ await expectNoViolations(cartSpecification, actions: cartActions, codec: codec) 
 ## Rules for systems and tests
 
 1. **State has value semantics.** The state returned by `snapshot()` shares no mutable reference with the system. `State` and `Action` need not be `Sendable` or `Equatable`; `Action` must be `Codable` if you use `TraceCodec.codable`. Trials run on the MainActor.
-2. **The factory returns a fresh system every time.** `makeSystem` must create a new system and new dependencies (clocks, randomness, log destinations) used only by that system on every call. Do not return cached instances or mutable dependencies shared across trials. If a class-based system returns the same instance, exploration stops with `incomplete(isolationNotConfirmed)` (value types cannot be detected).
+2. **The factory returns a fresh system every time.** `makeSystem` must create a new system and new dependencies (clocks, randomness, log destinations) used only by that system on every call. Do not return cached instances or mutable dependencies shared across trials. When the factory returns the same instance a second time within the same exploration, exploration stops with `incomplete(isolationNotConfirmed)` (value types cannot be detected).
 3. **Determinism is assumed.** If the generator, specification, codec, and system are pure and their ordering is stable, the same seed yields the same verdict, choice sequence, counterexample, and coverage. When that assumption breaks, StateCheck cannot guarantee that results match. For result JSON to match byte for byte, the action's `Codable` must also be deterministic (for example, no `Set`). Results that depend on real time are marked `timingDependent` (the JSON key; the Swift API is `isTimingDependent`).
 4. **Bump `version` when you change what the generator means.** This is the value of `ActionGenerator(version:)`, for example `ActionGenerator(version: "2") { … }`. Bump it when you add, remove, or reorder kinds, change the contents or ordering of a catalog, or change how `Gen` draws values. Fingerprinting can detect only changes to `version` and to the order of kind names. If you do not bump it, saved choice sequences will point at different actions.
 5. **Do not call `#expect` or `Issue.record` inside specifications, generators, codecs, or systems.** Exploration and shrinking run the same code hundreds of times, so issues would pile up. Report violations through the specification's return value (`Bool` / `Evaluation`), generation failures through `GenerationStop`, and system failures by throwing.

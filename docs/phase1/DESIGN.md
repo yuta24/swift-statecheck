@@ -586,7 +586,7 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 | 4 | `1, 0, 0` | `deliver(pending[0] = #1 "ab", success)`。現在のクエリ `ab` と一致するので表示される |
 | 5 | `1, 0, 0` | `deliver(pending[0] = #2 "a", success)`。バグ版が上書きし、表示が `a`、クエリが `ab` で違反 |
 
-4 手にするには、**第 3 ステップを削除し、続く最初の配送の添字を 0 から 1 に上げる** 必要がある（`[0,1, 0,0, 1,1,0, 1,0,0]` = `ab`, `a`, `deliver(#2)`, `deliver(#1)`）。第 3 ステップを削除しただけでは、4 手目が `#1 "ab"`（現在のクエリは `a`）を配送して `isLoading` が真のままになり、違反しない。後続の値はすべて 0 なので、減らす操作では作れない。新しい P6 では、ステップ 3 を削除した後、続くステップの最初の値に「1 増やす」を試すので、この候補が作られる。
+4 手にするには、**第 3 ステップを削除し、続く最初の配送の添字を 0 から 1 に上げる** 必要がある（`[0,1, 0,0, 1,1,0, 1,0,0]` = `ab`, `a`, `deliver(#2)`, `deliver(#1)`）。第 3 ステップを削除しただけでは、残りの最初の配送が縮んだ列の **3 手目**で `#1 "ab"` を配送し（現在のクエリは `a`）、**4 手目**の `#2 "a"` が現クエリに合う結果を表示するので、違反しない（改訂 3: 手番の説明を phase1-audit.md の実測に合わせた）。後続の値はすべて 0 なので、減らす操作では作れない。新しい P6 では、ステップ 3 を削除した後、続くステップの最初の値に「1 増やす」を試すので、この候補が作られる。
 
 **回帰テスト T21**（PR-7 で追加）:
 
@@ -610,7 +610,7 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 | --- | --- | --- | --- |
 | 具体的トレース | `statecheck.trace` | seed なしの再生。回帰テストに保存する最小の文書 | `schemaVersion: 1` |
 | 選択列 | `statecheck.choices` | 同じ生成器での単一試行の再現と縮小 | `version: 1`（トレースとは別に版を管理する。CONCEPT §8） |
-| 結果 | `statecheck.result` | 探索・再生の結果全体。上の 2 つを埋め込む | `schemaVersion: 1` |
+| 結果 | `statecheck.result` | 探索の結果全体。上の 2 つを埋め込む（埋め込みは省略されることがある。生成の失敗では `trace` がなく、出力方針では `choices` を省く。§5.3、§7.2）。文書化の公開入口は `ExplorationResult.document(codec:stateCodec:)`（改訂 3: Phase 1 には `ReplayResult` を文書化する公開入口はない。保存した探索の結果 JSON に含まれる `trace` は、`replay(json:)` で読んで再生できる） | `schemaVersion: 1` |
 
 版の規則:
 
@@ -678,7 +678,6 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
   "shrink": {"candidatesTried": 83, "candidatesAccepted": 9, "stoppedBy": "fixpoint",
              "rejections": {"differentSpecification": 3, "passed": 60}, "timingDependentRejections": 0,
              "acceptedByPass": {"stepBlockDeletion": 5, "valueMinimization": 4}},
-  "replay": null,            // 再生のとき（§5.4）
   "trace": { /* statecheck.trace v1。expectation にこの結果を入れる */ },
   "choices": { /* statecheck.choices v1。縮小後。OutputPolicy で省くことがある */ },
   "originalChoices": { /* 同上 */ },
@@ -726,7 +725,7 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 | ペイロードの整数 | JSON の整数は、`Int64` に収まれば `.int`、`UInt64` にだけ収まれば `.uint` に、正確に復号する。`Double` への退避はしない。どちらにも収まらなければ `malformedDocument` |
 | ペイロードの小数 | `.double`。有限の値だけ。非有限は符号化の時点で `TraceEncodingFailure.nonFiniteNumber` |
 | 小数表記の数値の判定（PR-8a 再レビュー。2026-12-05 決定） | 読み手は数値を `Decimal` で読み、整数値なら上の整数の規則、そうでなければ `.double` にする。`Decimal` で表せない数（例: `1e-200`）は `Double` で読み、有限で絶対値が 1 未満なら `.double`、それ以外は `malformedDocument`。**制限**: 有効桁が 38 桁を超える数値は `Decimal` の精度に丸めてから整数かどうかを判定する（`1.000…0001`（45 桁）は `.int(1)`）。StateCheck の書き手はそのような値を出力しない。厳密な判定には JSON の自前の走査が要るので、Phase 1 では行わない |
-| 他言語との互換 | 2^53 を超える整数は、JavaScript などの読み手で精度を失う。移植性が要る ID は、codec で文字列にすることを推奨する（文書に書く） |
+| 他言語との互換 | 2^53 を超える整数は、JavaScript などの読み手で精度を失うことがある（`2^53 + 1` は丸められる）。移植性が要る ID は、codec で文字列にすることを推奨する（文書に書く） |
 | `null` とペイロードの欠落 | `payload` が省略 = ペイロードなし（`payload == nil`、`isRedacted == false`）。`"payload": null` = 値としての `null`（`.null`）。秘匿 = `"redacted": true` で `payload` は省略。`redacted: true` と `payload` が両方あれば `malformedDocument` |
 | キーの順序 | `sortedKeys` |
 
@@ -762,7 +761,9 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 - `replay(json:codec:…)` が、保存したファイルを再生するための公開の入口。`statecheck.trace` と `statecheck.result`（その `trace` を使う）を受け付ける。復号の問題は **投げずに** `invalidTrace` の結果として返す。このとき `sentStepCount == 0`。
 - `Trace(document:codec:)` は、文書の型からトレースを作る低レベルの入口。問題を `TraceDecodingFailure` として投げる。
 - `ConfigurationError`（仕様 ID の重複など）だけは、どの入口でも投げる。
-- 探索タスクのキャンセルは、`stopReason: cancelled`、判定 `incomplete(cancelled)`。
+- 探索タスクのキャンセルは、`stopReason: cancelled`、判定 `incomplete(cancelled)`。`tearDown` が `.notConfirmed` を返すと、試行の判定が `passed` または `incomplete` の場合に限って判定は `incomplete(isolationNotConfirmed)` になる（`violated` / `systemError` / `notQuiescent` / `invalidTrace` はそのまま。§3.1）。判定が `incomplete(isolationNotConfirmed)` になった場合の停止理由は次のとおり（改訂 3: phase1-audit.md の実測を反映、改訂 4: phase1-audit-fixes-review.md の指摘。隔離未確認でも「すべて送って観測した」とみなすのは、全ステップの送信と、最後のステップの後の境界の観測が揃ったときだけ）:
+  - 全ステップの送信と最後のステップの後の境界の観測が揃ったあとの隔離未確認: 判定 `incomplete(isolationNotConfirmed)`、停止理由 `.completed`。
+  - それより前の取り消し: 判定が `incomplete(isolationNotConfirmed)` でも停止理由は `.cancelled`。0 手のトレースで、初期境界を観測する前に取り消された場合も `cancelled` にする（`.completed` は初期境界の観測を条件にする）。
 
 **検査の優先順位**（先に見つかったものを返し、以降は検査しない）:
 
@@ -779,7 +780,7 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 | `inputStepCount` | 入力のステップ数（トレースのステップ、または選択列のステップ） |
 | `sentStepCount` | `send` を呼んだステップ数。`send` が投げたステップも数える |
 | `observedStepCount` | ステップの後の境界を観測できた数。初期境界は数えない |
-| `stopReason` | `completed`（すべて送り、すべて観測し、違反なし）/ `violation` / `notQuiescent` / `invalidTrace` / `systemError` / `cancelled` |
+| `stopReason` | `completed`（すべて送り、すべて観測し、違反なし。0 手のトレースでは初期境界の観測も含む）/ `violation` / `notQuiescent` / `invalidTrace` / `systemError` / `cancelled` |
 
 例: 縮小済みの 4 手に 1 手を足した 5 手のトレースが 4 手目で違反する場合（vertical-slice-review.md 5 のケース）、`inputStepCount = 5`、`sentStepCount = 4`、`observedStepCount = 4`、`stopReason = violation`。初期状態の違反は `sentStepCount = 0`、`observedStepCount = 0`、`stopReason = violation`。
 
@@ -902,8 +903,9 @@ extension ExplorationResult {
 - Core は `Issue.record` を呼ばない。`import Testing` もしない。
 - `StateCheckTesting` は、`explore` が返した後に、`passed` 以外なら `Issue.record` を **1 回だけ** 呼ぶ。文面には、状態、主違反の ID、元と縮小後の手数、seed と試行番号、実時間依存かどうかを入れる。仕様の `message` などの自由文は、`OutputPolicy` が許すときだけ入れる。
 - **再生用の選択列を文面に載せる（改訂 2。prior-art.md の提案 3）。** seed だけでは単一の試行を再現できない（§3.4 の 2）ので、`violated` なら縮小後の選択列を、`notQuiescent` / `systemError` なら観測不能の試行の選択列を、`statecheck.choices` v1 の JSON（メタデータと `generatorFingerprint` を含む。`sortedKeys`、1 行）として文面の 1 行に載せる。行は「`Replay choices: `」で始め、続く JSON を `ChoiceSequence` に復号すれば `replay(choices:)` にそのまま渡せる。codec がなくても作れる（`ChoiceSequence` 自身が `Codable`）ので、添付がない場合にも使える。
-  - 載せる条件: `OutputPolicy` が選択列を許す（`.redacted` や `includeChoices == false` では載せない。§5.3）、かつ値の数が 256 個以下（**暫定**。内部の定数で、公開の設定にはしない）。超えたら、行の代わりに「選択列は値が多いので省いた（添付の結果 JSON の `choices` を使う）」と書く。
+  - 載せる条件: 解決後の `includeChoices` が `true`（§5.3。`.redacted` では既定で `false`。`includeChoices` の明示的な上書きで許せる）、かつ値の数が 256 個以下（**暫定**。内部の定数で、公開の設定にはしない）。超えたら、行の代わりに「選択列は値が多いので省いた」と書き、続けて、添付があれば「添付の結果 JSON の `choices` を使う」、codec がなく添付がなければ「codec を渡すと結果 JSON に `choices` が載る」と案内する（改訂 3: phase1-audit.md の指摘。添付がないのに添付を案内していた）。codec を渡しても符号化に失敗した場合は、省いた理由までで止め、codec を渡すようには案内しない。添付ができないことは、既存の「添付の生成に失敗した」の行が伝える（改訂 4: phase1-audit-fixes-review.md の指摘）。
   - 根拠: Premise の再現用の blob（`ChoiceTrace.swift:64-68`、`FailureFormatter.swift:78-81`）。
+  - **生成の失敗は例外（改訂 3）。** 判定が `systemError(phase: .generate)` のときは、失敗したステップの選択値が確定していないので選択列から再生できず、`Replay choices:` の行は載せない。代わりに「生成の失敗は選択列から再生できない」旨の文を載せる。この文は選択列の値を含まないので、`OutputPolicy` の `includeChoices` によらず表示する。
 - **縮小前の再現の確認で再現しなかったとき**（§4.2。`shrink.rejections` に `originalNotReproduced` / `originalChanged` がある）は、文面に「元の反例は新しいシステムでの再実行で再現しなかった（または主違反が変わった）ので縮小していない。決定性の前提（§3.4）を確かめる」と書く。
 - **利用者のコードで `#expect` / `Issue.record` を呼ばない（改訂 2。prior-art.md の提案 4）。** 仕様（`Invariant` / `Contract`）、`isEnabled`、`generate` と `Gen` の本体、`TraceCodec` / `StateCodec`、アダプター（`TestSystem` の各メソッドと `makeSystem`）の中では、Swift Testing の issue を記録しない。探索と縮小は同じコードを何百回も実行するので、そこで記録した issue は試行・候補ごとに重複して残る。Core は Testing に依存しないので、それを検出も抑制もできない。違反は仕様の戻り値で、生成の失敗は `GenerationStop` で、システムの失敗は `throw` で表す。SwiftQC は縮小中の候補を `withKnownIssue(isIntermittent: true)` で囲んで抑えたが、利用者の本物の issue まで隠すので採らない（prior-art.md「取り込まない点」）。この制約は利用者向け文書（PR-11）に書く。型では強制できない。
 - `codec` があれば、出力方針を通した結果 JSON を `Attachment.record` で添付する。
@@ -975,6 +977,7 @@ extension ExplorationResult {
 
 - macOS（Xcode 27.2、Swift 6.4.2、`xcrun swift test`）: 全テスト。T13 の繰り返しと TSan は、夜間の別ジョブにしてもよい。
 - Linux（Swift 6.4 系。版は PR-0 で CI の設定に明記する）: Core と Testing のビルドとテスト（ベストエフォート）。Core のテストを独立したジョブにし、Testing の添付などプラットフォーム固有の部分とは別に合否を出す。
+  - **制限（改訂 3。phase1-audit.md の指摘、2026-12-06 決定）**: Core のジョブは `swift build --target StateCheckCore` で Core を単独でビルドしてから、`swift test --filter StateCheckCoreTests` で Core のテストだけを実行する。ただし SwiftPM のテストランナーは全テストターゲットをまとめた 1 つなので、テストのビルドには `StateCheckTesting` や AcceptanceTests も含まれる（macOS で native ビルドを指定して確認）。Core が Testing なしでビルドできることは最初の手順で確かめられるが、現行の `Package.swift` と workflow では、Core のテストだけを統合側のビルドから分離できない。分離する構成変更の一案は Core のテストを別パッケージにすることで、Phase 1 ではこの制限を受け入れる。
 - fixture の検出（T1–T3）と縮小品質（T11、T21、T27）は、仕様の回帰テストとして常時実行する（CONCEPT §6、§12 の最後の段落）。
 
 ---
@@ -1080,9 +1083,9 @@ PR-0 ─┬─ PR-1 ── PR-4 ───────┐      │        │
 | D11 | 既定の予算 | runs 100、maxSteps 30、観測予算 2 秒、縮小候補 1,000 を **暫定値** とする | PR-10 の測定（修正した fixture の分布と実行コスト）の後に見直す。観測予算 2 秒は Effect を持つアダプターのためのもので、同期システムは消費しない、と意味を分けて書いた。§3.4、§4.4、§6.3 |
 | D12 | 縮小品質の目標 | 最短到達率 95% を **暫定目標** とする | 検出率と最短到達率を別に示す。seed 9 型の回帰と fixture ごとの基準値との比較を先に合格条件にする。PR-10 の測定の後に見直す。§4.5、§4.7。**PR-10 の結果（2026-12-05）: 6 ケース中 5 ケースは 100%。`syncSearch.ordinal.A`（ID ごとの種類の版、仕様 A）は 41.0% で、既知の未達として基準値に残す（ユーザー決定）。95% はほかのケースに適用する** |
 
-### 10.1 ユーザーの判断事項（改訂 2 で追加。未決定）
+### 10.1 ユーザーの判断事項（改訂 2 で追加）
 
-改訂 2 は、公開 API（`Spikes/Phase1APISketch/` と `Sources/StateCheckCore` の公開シグネチャ）を変えずに提案 1〜6 を反映した。公開 API の変更を伴う次の点は、変更せずにここに挙げる。
+改訂 2 は、公開 API（`Spikes/Phase1APISketch/` と `Sources/StateCheckCore` の公開シグネチャ）を変えずに提案 1〜6 を反映した。公開 API の変更を伴う次の点は、変更せずにここに挙げる。U1 は **決定済み**（2026-12-05。下表のとおり (a)）、U2 は **未決定**（Phase 2 の開始前に判断する）。
 
 | # | 事項 | 選択肢 | 推奨 |
 | --- | --- | --- | --- |
@@ -1143,6 +1146,7 @@ PR-0 ─┬─ PR-1 ── PR-4 ───────┐      │        │
 | 2026-12-05 | 初版 | Task I。設計案と判断事項 D1〜D12 |
 | 2026-12-05 | 改訂 1 | Task K。独立レビュー（DESIGN-review.md）の重大 5 件・中程度 12 件・軽微 6 件を反映。§10 を決定事項に書き換え、§9 の実装計画を組み直し、§4.2 の P3・P6 と §4.7 の seed 9 型の回帰を追加、§11・付録 B を新設。スケッチを最低 OS macOS 14 に下げ、非 `Sendable` の利用例を追加 |
 | 2026-12-05 | 改訂 2 | Task T0r。T0（`docs/phase1/prior-art.md`）の「DESIGN.md への変更提案」1〜6 を反映。公開 API は変えていない。公開 API の変更を伴う点は §10.1 の U1 にした。テスト T26・T27 を追加 |
+| 2026-12-05 | 改訂 3 | Phase 1 監査（phase1-audit.md）の文書の食い違いへの対応。§5.1 の結果文書の入口、§5.4 の 0 手再生の取消の停止理由、§7.2 の生成失敗の例外、§4.7 の手番の説明、§10.1 の見出しと決定状況を実装に合わせて修正 |
 
 ### 改訂 2: prior-art.md の変更提案への対応表
 

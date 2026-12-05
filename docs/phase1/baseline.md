@@ -18,9 +18,9 @@
 
 ## 2. fixture ごとの検出率と最短到達率
 
-`ShrinkQualityTests` が実際に測る集合は、既定（`passNames == nil`）= **P1・P2・P3・P6**（P4・P5 なし）。基準値ファイルはこの集合の値（`exclusion.withoutP4P5.*` と同じ）。
-
 検出率 = `detected / 200`、最短到達率 = `shortest / detected`。
+
+（注記。Phase 1 監査）測定した時点（2026-12-05、P4・P5 の採否前）では、`ShrinkQualityTests` が実際に測る集合は既定（`passNames == nil`）= **P1・P2・P3・P6**（P4・P5 なし）で、基準値ファイルもこの集合の値（`exclusion.withoutP4P5.*` と同じ）だった。この節の数値はその **採否前の値** である。現行の既定は P5 あり（P4 なし）で、基準値は末尾の「反映」の節の表（`exclusion.default.*`）を参照。
 
 | ケース | 最小手数 | 検出率 | 最短到達率 | 手数の分布 | 予算を使い切った seed | 候補の総数 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -120,6 +120,8 @@ PR-7 レビューの軽微 6（P5 の (a) 入れ替えが `first < second` で�
 
 debug ビルド、Apple M4。
 
+（注記。Phase 1 監査）この節の時間は、P4・P5 の採否を決めた時点（既定を P4・P5 なしとして測った時点）の値であり、**採否前の値**である。
+
 | 項目 | 値 | 内訳 |
 | --- | --- | --- |
 | 1 ステップあたり（探索） | 約 5.7 µs（5,644〜5,659 ns） | `Cart.fixed`、`runs` 1,000、`maxSteps` 30 で 30,000 ステップ、合計約 0.17 秒 |
@@ -151,7 +153,7 @@ xcrun swift test --filter ShrinkQualityTests
 STATECHECK_MEASURE=1 xcrun swift test --filter ShrinkQualityMeasurements
 ```
 
-`ShrinkQualityMeasurements` は 138 秒前後（debug。除外実験が 4 通り × 6 ケース、予算の感度が 3 通り × 6 ケース）。
+`ShrinkQualityMeasurements` は 138 秒前後（debug。除外実験が 4 通り × 6 ケース、予算の感度が 3 通り × 6 ケース。この時間は 4 通りの除外実験を測った当時の値で、現在の除外実験は 2 通り）。
 
 ## 反映（2026-12-05）
 

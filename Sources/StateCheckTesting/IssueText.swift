@@ -108,9 +108,17 @@ func makeIssueReport<State, Action>(
         if choices.values.count <= replayChoicesLineLimit {
             lines.append("Replay choices: \(String(decoding: choices.jsonBytes(), as: UTF8.self))")
         } else {
-            lines.append(
-                "The choice sequence has \(choices.values.count) values (more than \(replayChoicesLineLimit)), so it is not shown here; use \"choices\" in the result JSON attachment."
-            )
+            // Three cases: the attachment exists, no codec was passed (so the text suggests passing
+            // one), or a codec was passed but encoding failed (so the line only states why the
+            // choices are omitted; the attachment-failure line below explains the missing attachment).
+            let prefix = "The choice sequence has \(choices.values.count) values (more than \(replayChoicesLineLimit)), so it is not shown here"
+            if attachment != nil {
+                lines.append(prefix + "; use \"choices\" in the result JSON attachment.")
+            } else if failure != nil {
+                lines.append(prefix + ".")
+            } else {
+                lines.append(prefix + "; pass a codec to include \"choices\" in the result JSON.")
+            }
         }
     }
 

@@ -28,7 +28,10 @@ func runReplay<System: TestSystem>(
     case .invalidTrace:
         stopReason = .invalidTrace
     case .incomplete(let reason):
-        let ranEveryStep = outcome.sentStepCount == inputStepCount && observedStepCount == inputStepCount
+        // A nil `lastObservedStepCount` means not even the initial boundary was observed, so a
+        // zero-step trace cannot count as having run every step.
+        let ranEveryStep = outcome.sentStepCount == inputStepCount
+            && outcome.end?.lastObservedStepCount == inputStepCount
         stopReason = reason.code == .isolationNotConfirmed && ranEveryStep ? .completed : .cancelled
     }
     let match: ExpectationMatch?

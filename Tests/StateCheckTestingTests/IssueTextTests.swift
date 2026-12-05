@@ -111,10 +111,37 @@ struct IssueTextTests {
 
         let at257 = lines(syntheticViolation(choiceCount: 257).issueReport())
         #expect(!at257.contains { $0.hasPrefix("Replay choices: ") })
+        // Without a codec there is no attachment, so the text must not point at one.
         #expect(
             at257.contains(
+                "The choice sequence has 257 values (more than 256), so it is not shown here; pass a codec to include \"choices\" in the result JSON."
+            ))
+        #expect(!at257.contains { $0.contains("attachment") })
+
+        // With a codec the attachment exists and is mentioned.
+        let withCodec = syntheticViolation(choiceCount: 257).issueReport(codec: .codable)
+        #expect(withCodec?.attachment != nil)
+        #expect(
+            lines(withCodec).contains(
                 "The choice sequence has 257 values (more than 256), so it is not shown here; use \"choices\" in the result JSON attachment."
             ))
+
+        // With a codec whose encoding throws, the line states only why the choices are omitted;
+        // the existing attachment-failure line explains the missing attachment.
+        let throwingCodec = TraceCodec<CartAction>(encode: { _ in throw Boom() }, decode: { _ in throw Boom() })
+        let withFailure = syntheticViolation(choiceCount: 257).issueReport(codec: throwingCodec)
+        #expect(withFailure?.attachment == nil)
+        #expect(withFailure?.attachmentFailure?.code == .codecThrew)
+        let failureLines = lines(withFailure)
+        #expect(
+            failureLines.contains(
+                "The choice sequence has 257 values (more than 256), so it is not shown here."
+            ))
+        #expect(!failureLines.contains { $0.contains("pass a codec") })
+        #expect(!failureLines.contains { $0.contains("use \"choices\"") })
+        #expect(failureLines.filter { $0.contains("attachment") }.count == 1)
+        #expect(
+            failureLines.contains("The result JSON attachment could not be created (codecThrew, step index 0)."))
     }
 
     @Test func redactedPolicyHidesChoicesAndFreeText() {
