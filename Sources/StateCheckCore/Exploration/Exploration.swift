@@ -149,12 +149,13 @@ func explore<System: TestSystem>(
                         candidatesTried: 0, candidatesAccepted: 0, rejections: [:], timingDependentRejections: 0,
                         stoppedBy: .isolationNotConfirmed, acceptedByPass: [:]
                     ),
-                    coverage: nil
+                    coverage: nil, isTimingDependent: false
                 )
             }
             counterexample = makeCounterexample(original: trial, shrunk: shrunk, runIndex: index, runSeed: seed)
             shrinkCoverage = shrunk.coverage
-            isTimingDependent = shrunk.statistics.timingDependentRejections > 0 || shrunk.statistics.stoppedBy == .timeLimit
+            isTimingDependent = shrunk.isTimingDependent || shrunk.statistics.timingDependentRejections > 0
+                || shrunk.statistics.stoppedBy == .timeLimit
         case .notQuiescent, .systemError, .invalidTrace:
             if case .notQuiescent(let reason) = trial.verdict { isTimingDependent = reason.isTimingDependent }
             if case .invalidTrace(let reason) = trial.verdict {

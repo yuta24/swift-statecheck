@@ -117,11 +117,13 @@ public struct ShrinkStatistics: Sendable, Hashable, Codable {
     public var candidatesAccepted: Int
     /// Rejections by reason (`passed`, `differentSpecification`, `differentKind`,
     /// `generationRejected`, `exhausted`, `notQuiescent`, `systemError`, `notSmaller`,
-    /// `duplicate`). Encoded with sorted keys.
+    /// `duplicate`). `originalNotReproduced` and `originalChanged` record a failed
+    /// reproduction check before the passes start. Encoded with sorted keys.
     public var rejections: [String: Int]
     /// Candidates rejected because of a timing-dependent `notQuiescent`. Non-zero makes the whole
     /// result timing dependent.
     public var timingDependentRejections: Int
+    /// `fixpoint` also covers returning the original counterexample after a failed reproduction check.
     public var stoppedBy: StopReason
     /// Candidates accepted per pass name.
     public var acceptedByPass: [String: Int]

@@ -84,4 +84,6 @@ struct ShrinkOutcome<State, Action> {
     let best: TrialOutcome<State, Action>
     let statistics: ShrinkStatistics
     let coverage: Coverage?
+    /// A candidate hit a deadline, even if unconfirmed isolation took precedence.
+    let isTimingDependent: Bool
 }
