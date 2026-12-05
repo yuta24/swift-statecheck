@@ -8,6 +8,14 @@ import Testing
 // Nothing here changes process-wide settings.
 
 /// Explores and records one issue unless the verdict is `.passed`.
+///
+/// StateCheck records one issue per verdict (a configuration error also yields one issue and a
+/// `nil` result). If saving the attachment fails, Swift Testing may record a separate warning
+/// issue of its own.
+///
+/// When a `codec` is given, the result JSON is built from the trace; Core limits the nesting depth
+/// of the values a codec may produce (see `TraceValue`), and a codec that exceeds it is outside
+/// the supported contract.
 @MainActor
 @discardableResult
 public func expectNoViolations<System: TestSystem>(
@@ -18,11 +26,25 @@ public func expectNoViolations<System: TestSystem>(
     sourceLocation: SourceLocation = #_sourceLocation,
     makeSystem: @MainActor () async throws -> System
 ) async -> ExplorationResult<System.State, System.Action>? {
-    fatalError("PR-9")
+    let result: ExplorationResult<System.State, System.Action>
+    do throws(ConfigurationError) {
+        result = try await explore(
+            specification, actions: actions, configuration: configuration, makeSystem: makeSystem
+        )
+    } catch {
+        Issue.record(Comment(rawValue: configurationErrorComment(error)), sourceLocation: sourceLocation)
+        return nil
+    }
+    result.recordIssue(codec: codec, sourceLocation: sourceLocation)
+    return result
 }
 
 /// For detection-power fixtures: records one issue unless the exploration finds a violation of
 /// `id` (after shrinking).
+///
+/// StateCheck records one issue per verdict. If saving the attachment fails, Swift Testing may
+/// record a separate warning issue of its own. The nesting-depth limit of codec values
+/// (see `TraceValue`) applies to `codec` as well.
 @MainActor
 @discardableResult
 public func expectViolation<System: TestSystem>(
@@ -34,7 +56,23 @@ public func expectViolation<System: TestSystem>(
     sourceLocation: SourceLocation = #_sourceLocation,
     makeSystem: @MainActor () async throws -> System
 ) async -> ExplorationResult<System.State, System.Action>? {
-    fatalError("PR-9")
+    let result: ExplorationResult<System.State, System.Action>
+    do throws(ConfigurationError) {
+        result = try await explore(
+            specification, actions: actions, configuration: configuration, makeSystem: makeSystem
+        )
+    } catch {
+        Issue.record(Comment(rawValue: configurationErrorComment(error)), sourceLocation: sourceLocation)
+        return nil
+    }
+    if result.verdict == .violated(id) { return result }
+    let report = makeIssueReport(
+        for: result,
+        codec: codec,
+        headline: "Expected a violation of \"\(id)\", but the verdict was \(verdictDescription(result.verdict))."
+    )
+    record(report, sourceLocation: sourceLocation)
+    return result
 }
 
 /// What `recordIssue` records: built by a pure function so that its content (comment text,
@@ -50,18 +88,36 @@ public struct IssueReport: Sendable, Hashable {
 
 extension ExplorationResult {
     /// The report `recordIssue` would record; `nil` for `.passed`.
+    ///
+    /// Core limits the nesting depth of the values a codec produces (see `TraceValue`); a codec
+    /// that exceeds the limit is outside the supported contract.
     @MainActor
     public func issueReport(codec: TraceCodec<Action>? = nil) -> IssueReport? {
-        fatalError("PR-9")
+        if verdict == .passed { return nil }
+        return makeIssueReport(for: self, codec: codec, headline: defaultHeadline(for: self))
     }
 
     /// Records at most one issue for a non-passing verdict, with the result JSON attached when a
     /// codec is given and encoding succeeds.
+    ///
+    /// StateCheck records one issue per verdict. If saving the attachment fails, Swift Testing may
+    /// record a separate warning issue of its own. See `issueReport(codec:)` for the codec's
+    /// nesting-depth limit (`TraceValue`).
     @MainActor
     public func recordIssue(
         codec: TraceCodec<Action>? = nil,
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
-        fatalError("PR-9")
+        guard let report = issueReport(codec: codec) else { return }
+        record(report, sourceLocation: sourceLocation)
+    }
+}
+
+/// Records exactly one issue, then the attachment. Called synchronously from the caller's task.
+@MainActor
+private func record(_ report: IssueReport, sourceLocation: SourceLocation) {
+    Issue.record(Comment(rawValue: report.comment), sourceLocation: sourceLocation)
+    if let bytes = report.attachment {
+        Attachment.record(bytes, named: "statecheck-result.json", sourceLocation: sourceLocation)
     }
 }
