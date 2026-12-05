@@ -24,7 +24,12 @@ let package = Package(
         .target(name: "CartExample", dependencies: ["StateCheckCore"], path: "Sources/Examples/CartExample"),
         .testTarget(name: "StateCheckCoreTests", dependencies: ["StateCheckCore", "StateCheckFixtures"]),
         .testTarget(name: "StateCheckTestingTests", dependencies: ["StateCheckTesting", "StateCheckCore", "StateCheckFixtures"]),
-        .testTarget(name: "AcceptanceTests", dependencies: ["StateCheckCore", "StateCheckTesting", "StateCheckFixtures", "DeterminismProbe"]),
+        .testTarget(
+            name: "AcceptanceTests",
+            dependencies: ["StateCheckCore", "StateCheckTesting", "StateCheckFixtures", "DeterminismProbe"],
+            // Read through #filePath by ShrinkQualityTests (PR-10), not bundled as a resource.
+            exclude: ["ShrinkQualityBaseline.json"]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

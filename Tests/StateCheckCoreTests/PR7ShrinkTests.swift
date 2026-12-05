@@ -126,30 +126,28 @@ struct PR7ShrinkTests {
 
         #expect(first.best.verdict == .violated(SyncSearch.displayedResultMatchesQueryID))
         #expect(first.best.steps.count == 4)
-        #expect(first.best.choices?.values == [0, 1, 0, 0, 1, 1, 0, 1, 0, 0])
+        #expect(first.best.choices?.values == [0, 0, 0, 1, 1, 1, 0, 1, 0, 0])
         #expect(first.best.choices?.stepEnds == [2, 4, 7, 10])
         #expect(first.statistics.stoppedBy == .fixpoint)
-        #expect(first.statistics.candidatesTried == 82)
-        #expect(first.statistics.acceptedByPass["deleteAndAdjust", default: 0] >= 1)
+        #expect(first.statistics.candidatesTried == 159)
+        #expect(first.statistics.acceptedByPass == ["deleteAndAdjust": 1, "pairAdjustment": 1])
+        #expect(first.best.verdict == second.best.verdict)
         #expect(first.statistics == second.statistics)
         #expect(first.best.choices == second.best.choices)
         #expect(firstAttempts == secondAttempts)
         #expect(first.statistics.candidatesTried == firstAttempts.count)
     }
 
-    // Also exercise the P4/P5 experiments with the same four-step choice sequence.
-    @Test(arguments: ["adjacentStepSwap", "pairAdjustment"])
-    func experimentalPassesCanCanonicalizeSeedNine(pass: String) async throws {
-        let (result, _) = await ShrinkPassOverride.$passNames.withValue([pass]) {
-            await shrinkFrom(
-                [0, 1, 0, 0, 1, 1, 0, 1, 0, 0], ends: [2, 4, 7, 10],
-                using: SyncSearch.indexedGenerator, spec: SyncSearch.specificationA()
-            ) { SyncSearch.makeIndexedSystem(.buggy) }
-        }
+    @Test func defaultPairAdjustmentCanonicalizesTheFourStepSeedNine() async throws {
+        let (result, _) = await shrinkFrom(
+            [0, 1, 0, 0, 1, 1, 0, 1, 0, 0], ends: [2, 4, 7, 10],
+            using: SyncSearch.indexedGenerator, spec: SyncSearch.specificationA()
+        ) { SyncSearch.makeIndexedSystem(.buggy) }
 
         #expect(result.best.verdict == .violated(SyncSearch.displayedResultMatchesQueryID))
         #expect(result.best.choices?.values == [0, 0, 0, 1, 1, 1, 0, 1, 0, 0])
-        #expect(result.statistics.acceptedByPass[pass, default: 0] >= 1)
+        #expect(result.best.choices?.stepEnds == [2, 4, 7, 10])
+        #expect(result.statistics.acceptedByPass == ["pairAdjustment": 1])
     }
 
     @Test func deleteAndAdjustSkipsTheClampedValueAndHigher() async {
@@ -178,7 +176,7 @@ struct PR7ShrinkTests {
         #expect(attempts == [[0, 9], [0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], [0, 7]])
     }
 
-    @Test func experimentalPairAdjustmentStopsAtItsPassBudget() async {
+    @Test func pairAdjustmentStopsAtItsPassBudget() async {
         let values = (1...16).map(UInt64.init)
         let choices = ChoiceSequence(values: values, stepEnds: [values.count], metadata: .init(generatorFingerprint: ""))
         var attempts = 0
@@ -425,10 +423,10 @@ struct PR7ShrinkTests {
         let (second, repeatedAttempts) = await shrinkPair(spec)
 
         #expect(first.best.choices?.values == [0, 0, 1])
-        // The 10 charged candidates are the reproduction (1), P1's [] (1), P2's [0], [8], [0, 0], and [0, 8] (4),
-        // P3's [0, 0, 0] and [0, 0, 1] (2), and P2's [1] and [0, 1] after acceptance (2).
+        // The 12 charged candidates are the reproduction (1), P1's [] (1), P2's [0], [8], [0, 0], and [0, 8] (4),
+        // P3's [0, 0, 0] and [0, 0, 1] (2), then P2's [1] and [0, 1] (2) and P5's [1, 0, 0] and [0, 1, 0] (2).
         // The repeated [0, 8] does not use the candidate budget.
-        #expect(first.statistics.candidatesTried <= 10)
+        #expect(first.statistics.candidatesTried <= 12)
         #expect(first.statistics.candidatesTried == attempts.count)
         #expect(first.statistics.acceptedByPass == ["valueMinimization": 1])
         #expect(attempts.first == [0, 0, 8])

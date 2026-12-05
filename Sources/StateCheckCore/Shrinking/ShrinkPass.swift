@@ -2,8 +2,8 @@
 enum ShrinkPassOverride {
     /// Names in `ShrinkStatistics.acceptedByPass`, in execution order:
     /// `stepBlockDeletion` (P1), `choiceBlockDeletion` (P2), `valueMinimization` (P3),
-    /// `deleteAndAdjust` (P6), `adjacentStepSwap` (P4), `pairAdjustment` (P5).
-    /// Nil uses P1, P2, P3, and P6. P4 and P5 are available for PR-10's exclusion measurements.
+    /// `deleteAndAdjust` (P6), `pairAdjustment` (P5).
+    /// Nil uses all five passes.
     /// An explicit subset retains the same relative order.
     @TaskLocal static var passNames: [String]?
 }
@@ -32,13 +32,10 @@ enum ShrinkPass: String, CaseIterable {
     case choiceBlockDeletion
     case valueMinimization
     case deleteAndAdjust
-    case adjacentStepSwap
     case pairAdjustment
 
     static var selected: [Self] {
-        guard let names = ShrinkPassOverride.passNames else {
-            return [.stepBlockDeletion, .choiceBlockDeletion, .valueMinimization, .deleteAndAdjust]
-        }
+        guard let names = ShrinkPassOverride.passNames else { return allCases }
         if let unknown = names.first(where: { Self(rawValue: $0) == nil }) {
             preconditionFailure("Unknown shrink pass name: \(unknown)")
         }
@@ -60,8 +57,6 @@ enum ShrinkPass: String, CaseIterable {
             await minimizeValues(choices.values, evaluate: evaluate)
         case .deleteAndAdjust:
             await deleteAndAdjust(choices, evaluate: evaluate)
-        case .adjacentStepSwap:
-            await swapAdjacentSteps(choices, evaluate: evaluate)
         case .pairAdjustment:
             await adjustPairs(choices.values, evaluate: evaluate)
         }
@@ -145,22 +140,6 @@ enum ShrinkPass: String, CaseIterable {
                     }
                 }
             }
-        }
-        return false
-    }
-
-    @MainActor
-    private func swapAdjacentSteps(_ choices: ChoiceSequence, evaluate: Evaluate) async -> Bool {
-        for step in choices.stepEnds.indices.dropLast() {
-            let start = choices.start(ofStep: step)
-            let middle = choices.stepEnds[step]
-            let end = choices.stepEnds[step + 1]
-            var candidate = choices.values
-            let swapped = Array(choices.values[middle..<end]) + choices.values[start..<middle]
-            candidate.replaceSubrange(start..<end, with: swapped)
-            guard candidate.lexicographicallyPrecedes(choices.values) else { continue }
-            let attempt = await evaluate(candidate)
-            if attempt.endsPass { return attempt.accepted }
         }
         return false
     }

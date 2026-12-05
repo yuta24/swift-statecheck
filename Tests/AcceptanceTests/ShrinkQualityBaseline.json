@@ -1,0 +1,11 @@
+{
+  "conditions": {"maxCandidates": 1000, "maxSteps": 30, "runs": 100, "seeds": 200},
+  "fixtures": {
+    "cart.allowsZeroQuantity": {"acceptedByPass": {"stepBlockDeletion": 251, "valueMinimization": 133}, "budgetExhaustedSeeds": 0, "detected": 200, "minimalSteps": 2, "shortest": 200, "stepHistogram": {"2": 200}, "totalCandidates": 4766},
+    "cart.removesFirstItem": {"acceptedByPass": {"pairAdjustment": 54, "stepBlockDeletion": 483, "valueMinimization": 190}, "budgetExhaustedSeeds": 0, "detected": 200, "minimalSteps": 3, "shortest": 200, "stepHistogram": {"3": 200}, "totalCandidates": 10781},
+    "syncSearch.indexed.A": {"acceptedByPass": {"choiceBlockDeletion": 43, "deleteAndAdjust": 25, "pairAdjustment": 77, "stepBlockDeletion": 518, "valueMinimization": 305}, "budgetExhaustedSeeds": 0, "detected": 200, "minimalSteps": 4, "shortest": 200, "stepHistogram": {"4": 200}, "totalCandidates": 31504},
+    "syncSearch.ordinal.A": {"acceptedByPass": {"choiceBlockDeletion": 56, "pairAdjustment": 101, "stepBlockDeletion": 983, "valueMinimization": 757}, "budgetExhaustedSeeds": 6, "detected": 200, "minimalSteps": 4, "shortest": 82, "stepHistogram": {"10": 9, "11": 5, "12": 8, "13": 7, "14": 5, "15": 3, "16": 2, "17": 4, "18": 2, "4": 82, "5": 22, "6": 19, "7": 10, "8": 13, "9": 9}, "totalCandidates": 73701},
+    "syncSearch.indexed.B": {"acceptedByPass": {"choiceBlockDeletion": 22, "pairAdjustment": 142, "stepBlockDeletion": 534, "valueMinimization": 150}, "budgetExhaustedSeeds": 0, "detected": 200, "minimalSteps": 3, "shortest": 200, "stepHistogram": {"3": 200}, "totalCandidates": 15211},
+    "syncSearch.ordinal.B": {"acceptedByPass": {"choiceBlockDeletion": 161, "pairAdjustment": 104, "stepBlockDeletion": 960, "valueMinimization": 228}, "budgetExhaustedSeeds": 0, "detected": 200, "minimalSteps": 3, "shortest": 200, "stepHistogram": {"3": 200}, "totalCandidates": 29624}
+  }
+}
