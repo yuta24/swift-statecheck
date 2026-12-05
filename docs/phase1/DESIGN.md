@@ -846,6 +846,8 @@ Phase 3 で足すもの（Phase 1 の公開 API を壊さずに足せること�
 
 Phase 0 で見つかったほかの理由（所有者が不明な待機、子タスクによる文脈の継承、1 つの Effect の複数の待機、制御外の子タスク、Task 照合を使えない OS、キャンセル後の終了を確認できない）は、Phase 3 で受け入れテストとともにコードを足す（§11.2）。旧案ではこれらを Phase 1 の定数として先に定めていたが、実データで検証していないので外した（レビュー軽微 4）。
 
+**Phase 3 の課題（PR-6 レビュー中程度 4）。** Phase 1 の探索器は、再判定の理由が timing 系でも `observerCancelled` でもなければ、予算を使い切るまで待ち直し、`observationBudgetExceeded` を返す。Phase 3 で決定的な理由（待ち直しても変わらないもの）を足すと、それらが実時間依存の `observationBudgetExceeded` に置き換わり、理由が消える。Phase 3 では「待ち直しても変わらない理由」を区別する手段（例: `NotQuiescentReason` の終端の属性、または予算切れのときに最後の再判定の理由を `detail` に残す）を決める。
+
 ### 6.3 実時間に依存する判定（CONCEPT §9 の未解決事項への回答）
 
 - **実時間が入る場所を限る。** 観測予算（境界の待機の中）、探索全体の `timeLimit`、縮小の `timeLimit`。どれも単調時計で、チェック点で協力的に効く（§3.4）。
@@ -1083,7 +1085,8 @@ PR-0 ─┬─ PR-1 ── PR-4 ───────┐      │        │
 
 | # | 事項 | 選択肢 | 推奨 |
 | --- | --- | --- | --- |
-| U1 | 縮小前の再現の確認（§4.2）で再現しなかったことを、公開の結果にどう示すか | (a) **現状のまま**: `ShrinkStatistics.rejections` のキー `originalNotReproduced` / `originalChanged` と、`stoppedBy: fixpoint` で表す。公開 API の変更なし。利用者は文字列のキーを調べる必要があり、`stoppedBy` だけでは「縮小しなかった」ことが分からない。(b) `ShrinkStatistics.StopReason` に `originalNotReproduced` / `originalChanged` を足す。公開の `enum` へのケースの追加なので、利用者の網羅的な `switch` が壊れる（ライブラリ進化モードでないため）。JSON の `shrink.stoppedBy` の値も増える（読み手が値を列挙していれば、スキーマの版の扱いを決める必要がある）。(c) `ExplorationResult`（または `Counterexample`）に「再現性を確認できなかった」印（例: `isReproductionUnconfirmed: Bool`、JSON では任意フィールド）を足し、`isTimingDependent` と同じく §12 の比較から機械的に除外できるようにする。公開の struct へのプロパティの追加なので既存のコードは壊れない（初期化子は内部）が、公開 API とスキーマの追加になる | Phase 1 は **(a)**。Phase 1 の同期 fixture では再現しないことが起きない前提で、実データがない。Phase 2 の TCA アダプターで非決定性が実際に観測されたら、PR-6 の公開 API を固める前ではなく Phase 2 の開始時に (c) を検討する（推測: (b) より (c) のほうが既存の利用者への影響が小さい）。(b) か (c) を Phase 1 で選ぶなら、PR-6 のマージ前に決める（`Results.swift` と §5.2 のスキーマを PR-6・PR-8 で変えるため） |
+| U1 | 縮小前の再現の確認（§4.2）で再現しなかったことを、公開の結果にどう示すか（**決定 2026-12-05: (a)**） | (a) **現状のまま**: `ShrinkStatistics.rejections` のキー `originalNotReproduced` / `originalChanged` と、`stoppedBy: fixpoint` で表す。公開 API の変更なし。利用者は文字列のキーを調べる必要があり、`stoppedBy` だけでは「縮小しなかった」ことが分からない。(b) `ShrinkStatistics.StopReason` に `originalNotReproduced` / `originalChanged` を足す。公開の `enum` へのケースの追加なので、利用者の網羅的な `switch` が壊れる（ライブラリ進化モードでないため）。JSON の `shrink.stoppedBy` の値も増える（読み手が値を列挙していれば、スキーマの版の扱いを決める必要がある）。(c) `ExplorationResult`（または `Counterexample`）に「再現性を確認できなかった」印（例: `isReproductionUnconfirmed: Bool`、JSON では任意フィールド）を足し、`isTimingDependent` と同じく §12 の比較から機械的に除外できるようにする。公開の struct へのプロパティの追加なので既存のコードは壊れない（初期化子は内部）が、公開 API とスキーマの追加になる | Phase 1 は **(a)**。Phase 1 の同期 fixture では再現しないことが起きない前提で、実データがない。Phase 2 の TCA アダプターで非決定性が実際に観測されたら、PR-6 の公開 API を固める前ではなく Phase 2 の開始時に (c) を検討する（推測: (b) より (c) のほうが既存の利用者への影響が小さい）。(b) か (c) を Phase 1 で選ぶなら、PR-6 のマージ前に決める（`Results.swift` と §5.2 のスキーマを PR-6・PR-8 で変えるため） |
+| U2 | 探索タスクのキャンセルで `send` が `CancellationError` を投げたとき（PR-6 レビュー軽微 2） | (a) 今のまま `systemError(phase: .send)`。§3.4 の優先順位（systemError > cancelled）どおり。(b) `error is CancellationError && Task.isCancelled` なら `incomplete(cancelled)` に写す。Phase 2 のアダプターがキャンセルを `send` の例外で伝えると、(a) では利用者にシステムの失敗に見える | 未決定。Phase 2（TCA アダプター）の開始前に決める。Phase 1 の fixture では起きない |
 
 ---
 
