@@ -26,7 +26,7 @@ let package = Package(
         .testTarget(name: "StateCheckTestingTests", dependencies: ["StateCheckTesting", "StateCheckCore", "StateCheckFixtures"]),
         .testTarget(
             name: "AcceptanceTests",
-            dependencies: ["StateCheckCore", "StateCheckTesting", "StateCheckFixtures", "DeterminismProbe"],
+            dependencies: ["StateCheckCore", "StateCheckTesting", "StateCheckFixtures", "DeterminismProbe", "CartExample"],
             // Read through #filePath by ShrinkQualityTests (PR-10), not bundled as a resource.
             exclude: ["ShrinkQualityBaseline.json"]
         ),
