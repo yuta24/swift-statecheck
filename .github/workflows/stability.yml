@@ -1,0 +1,73 @@
+name: Stability
+
+# T13 (DESIGN.md §8.2, §8.3): the whole test suite, run repeatedly with the default parallel
+# execution, and under Thread Sanitizer. Nightly and on demand, so that pull requests stay fast.
+
+on:
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    name: macOS · all tests 10 times
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: xcrun swift --version | grep -F 'Apple Swift version 6.4.2 '
+      - name: Build all targets and tests
+        run: xcrun swift build --build-tests
+      - name: Run all tests (1 of 10)
+        run: xcrun swift test
+      - name: Run all tests (2 of 10)
+        run: xcrun swift test
+      - name: Run all tests (3 of 10)
+        run: xcrun swift test
+      - name: Run all tests (4 of 10)
+        run: xcrun swift test
+      - name: Run all tests (5 of 10)
+        run: xcrun swift test
+      - name: Run all tests (6 of 10)
+        run: xcrun swift test
+      - name: Run all tests (7 of 10)
+        run: xcrun swift test
+      - name: Run all tests (8 of 10)
+        run: xcrun swift test
+      - name: Run all tests (9 of 10)
+        run: xcrun swift test
+      - name: Run all tests (10 of 10)
+        run: xcrun swift test
+
+  thread-sanitizer:
+    name: macOS · Thread Sanitizer 3 times
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check toolchain
+        run: xcrun swift --version | grep -F 'Apple Swift version 6.4.2 '
+      - name: Build all targets and tests with Thread Sanitizer
+        run: xcrun swift build --build-tests --sanitize=thread
+      - name: Run all tests with Thread Sanitizer (1 of 3)
+        run: xcrun swift test --sanitize=thread
+      - name: Run all tests with Thread Sanitizer (2 of 3)
+        run: xcrun swift test --sanitize=thread
+      - name: Run all tests with Thread Sanitizer (3 of 3)
+        run: xcrun swift test --sanitize=thread
