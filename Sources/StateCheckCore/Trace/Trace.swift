@@ -99,11 +99,11 @@ public enum TraceValue: Sendable, Hashable, Codable {
             self = .bool(value)
         } else if let decimal = try? container.decode(Decimal.self) {
             // Integer-ness and range are judged on the exact decimal value, before any rounding to Double.
-            var rounded = Decimal()
-            var source = decimal
-            NSDecimalRound(&rounded, &source, 0, .down)
-            if rounded == decimal {
-                let digits = "\(rounded)"
+            // `Decimal.description` writes plain digits without an exponent, so the value is an
+            // integer exactly when there is no fractional part. (`NSDecimalRound` is not available
+            // in FoundationEssentials on Linux.)
+            let digits = decimal.description
+            if !digits.contains(".") {
                 if let exact = Int64(digits) {
                     self = .int(exact)
                 } else if let exact = UInt64(digits) {
