@@ -40,3 +40,30 @@ public struct OutputPolicy: Sendable, Hashable {
         self.includeTimings = includeTimings
     }
 }
+
+extension OutputPolicy {
+    /// The policy with every `nil` replaced by its effective value once the codec is known.
+    /// Writing an observed state also requires a `StateCodec`.
+    public func resolved(codecRedactsPayloads: Bool) -> OutputPolicy {
+        let mode = mode ?? (codecRedactsPayloads ? .redacted : .full)
+        let includeByDefault = mode == .full
+        return OutputPolicy(
+            mode: mode,
+            includeChoices: includeChoices ?? includeByDefault,
+            includeFreeText: includeFreeText ?? includeByDefault,
+            includeObservedStates: includeObservedStates ?? includeByDefault,
+            includeErrorDescriptions: includeErrorDescriptions,
+            includeTimings: includeTimings
+        )
+    }
+
+    /// Names for `ResultDocument.omitted`, in the fixed order.
+    func omittedItems(codecRedactsPayloads: Bool) -> [String] {
+        let policy = resolved(codecRedactsPayloads: codecRedactsPayloads)
+        var items: [String] = []
+        if policy.includeChoices == false { items += ["choices", "originalChoices"] }
+        if policy.includeFreeText == false { items.append("freeText") }
+        if policy.includeObservedStates == false { items.append("observed") }
+        return items
+    }
+}

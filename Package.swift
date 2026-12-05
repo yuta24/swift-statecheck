@@ -20,7 +20,7 @@ let package = Package(
         .target(name: "StateCheckTesting", dependencies: ["StateCheckCore"]),
         .target(name: "StateCheckFixtures", dependencies: ["StateCheckCore"]),
         .target(name: "StateCheckSimulationProbe", dependencies: ["StateCheckCore"]),
-        .executableTarget(name: "DeterminismProbe", dependencies: ["StateCheckCore"]),
+        .executableTarget(name: "DeterminismProbe", dependencies: ["StateCheckCore", "StateCheckFixtures"]),
         .target(name: "CartExample", dependencies: ["StateCheckCore"], path: "Sources/Examples/CartExample"),
         .testTarget(name: "StateCheckCoreTests", dependencies: ["StateCheckCore", "StateCheckFixtures"]),
         .testTarget(name: "StateCheckTestingTests", dependencies: ["StateCheckTesting", "StateCheckCore", "StateCheckFixtures"]),

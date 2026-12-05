@@ -9,7 +9,20 @@ public func replay<System: TestSystem>(
     observationBudget: ObservationBudget = .default,
     makeSystem: @MainActor () async throws -> System
 ) async throws(ConfigurationError) -> ReplayResult<System.State, System.Action> {
-    fatalError("PR-8")
+    try validateReplayConfiguration(
+        specification: specification, actions: actions, observationBudget: observationBudget
+    )
+    let inputStepCount = choices.stepEnds.count
+    if let reason = ChoiceSource(strict: choices, generatorFingerprint: actions.fingerprint).invalidTraceReason {
+        return invalidReplayResult(
+            reason, inputStepCount: inputStepCount, specificationIDs: specification.ids,
+            actionKindNames: actions.kinds.map(\.name)
+        )
+    }
+    return await runReplay(
+        input: .generated(actions: actions, choices: .strict(choices)), inputStepCount: inputStepCount,
+        expectation: nil, specification: specification, observationBudget: observationBudget, makeSystem: makeSystem
+    )
 }
 
 /// Re-runs a concrete trace. Needs neither the seed nor the generator.
@@ -20,7 +33,17 @@ public func replay<System: TestSystem>(
     observationBudget: ObservationBudget = .default,
     makeSystem: @MainActor () async throws -> System
 ) async throws(ConfigurationError) -> ReplayResult<System.State, System.Action> {
-    fatalError("PR-8")
+    try validateReplayConfiguration(specification: specification, actions: nil, observationBudget: observationBudget)
+    if let index = trace.steps.firstIndex(where: { $0.kind != .action || $0.action == nil }) {
+        let code: InvalidTraceReason.Code = trace.steps[index].kind == .action ? .malformedDocument : .unknownStepKind
+        return invalidReplayResult(
+            .init(code: code, stepIndex: index), inputStepCount: trace.steps.count, specificationIDs: specification.ids
+        )
+    }
+    return await runReplay(
+        input: .trace(trace), inputStepCount: trace.steps.count, expectation: trace.expectation,
+        specification: specification, observationBudget: observationBudget, makeSystem: makeSystem
+    )
 }
 
 /// Public JSON entry: decodes a `statecheck.trace` (or the `trace` member of a `statecheck.result`)
@@ -34,5 +57,23 @@ public func replay<System: TestSystem>(
     observationBudget: ObservationBudget = .default,
     makeSystem: @MainActor () async throws -> System
 ) async throws(ConfigurationError) -> ReplayResult<System.State, System.Action> {
-    fatalError("PR-8")
+    try validateReplayConfiguration(specification: specification, actions: nil, observationBudget: observationBudget)
+    let document: TraceDocument
+    do {
+        document = try decodeTraceDocument(fromJSON: json)
+    } catch {
+        return invalidReplayResult(error.reason, inputStepCount: 0, specificationIDs: specification.ids)
+    }
+    let trace: Trace<System.Action>
+    do {
+        trace = try Trace(document: document, codec: codec)
+    } catch {
+        return invalidReplayResult(
+            error.reason, inputStepCount: document.steps.count, specificationIDs: specification.ids
+        )
+    }
+    return await runReplay(
+        input: .trace(trace), inputStepCount: trace.steps.count, expectation: trace.expectation,
+        specification: specification, observationBudget: observationBudget, makeSystem: makeSystem
+    )
 }

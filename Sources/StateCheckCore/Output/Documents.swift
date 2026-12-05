@@ -263,7 +263,26 @@ extension ExplorationResult {
 
     /// The shrunk counterexample (or the inconclusive trial) as a replayable trace whose
     /// expectation is this result.
-    public var counterexampleTrace: Trace<Action>? { fatalError("PR-8") }
+    public var counterexampleTrace: Trace<Action>? {
+        let reasonCode: String
+        switch verdict {
+        case .violated(let id):
+            guard let counterexample else { return nil }
+            return Trace(steps: counterexample.steps, expectation: .init(
+                status: .violation, specificationID: id, stepCount: counterexample.steps.count
+            ))
+        case .notQuiescent(let reason):
+            reasonCode = reason.code.rawValue
+        case .systemError(let error) where error.phase != .generate:
+            reasonCode = error.phase.rawValue
+        case .passed, .incomplete, .systemError, .invalidTrace:
+            return nil
+        }
+        guard let inconclusive else { return nil }
+        return Trace(steps: inconclusive.steps, expectation: .init(
+            status: verdict.status, reasonCode: reasonCode, stepCount: inconclusive.steps.count
+        ))
+    }
 }
 
 extension Trace {
@@ -275,6 +294,39 @@ extension Trace {
     /// Decodes every step before returning; the first failing step (in order) is reported.
     @MainActor
     public init(document: TraceDocument, codec: TraceCodec<Action>) throws(TraceDecodingFailure) {
-        fatalError("PR-8")
+        guard document.format == TraceDocument.format, document.schemaVersion == TraceDocument.currentVersion else {
+            throw TraceDecodingFailure(reason: .init(code: .unsupportedSchemaVersion))
+        }
+        if let expectation = document.expectation,
+           expectation.stepCount < 0 || expectation.stepCount > document.steps.count
+               || (expectation.status == .violation && expectation.specificationID == nil) {
+            throw TraceDecodingFailure(reason: .init(code: .malformedDocument))
+        }
+        // Validate every step's structure before asking the codec to decode any action.
+        for (index, step) in document.steps.enumerated() {
+            if (step.kind == .action && step.name == nil) || (step.isRedacted && step.payload != nil) {
+                throw TraceDecodingFailure(reason: .init(code: .malformedDocument, stepIndex: index))
+            }
+        }
+        var steps: [TraceStep<Action>] = []
+        steps.reserveCapacity(document.steps.count)
+        for (index, step) in document.steps.enumerated() {
+            guard step.kind == .action else {
+                throw TraceDecodingFailure(reason: .init(code: .unknownStepKind, stepIndex: index))
+            }
+            guard !step.isRedacted else {
+                throw TraceDecodingFailure(reason: .init(code: .redactedPayload, stepIndex: index))
+            }
+            do {
+                // The structural check above guarantees the name for action steps.
+                let action = try codec.decodeAction(EncodedAction(name: step.name!, payload: step.payload))
+                steps.append(TraceStep(action: action))
+            } catch let failure as TraceDecodingFailure {
+                throw TraceDecodingFailure(reason: .init(code: failure.reason.code, stepIndex: index))
+            } catch {
+                throw TraceDecodingFailure(reason: .init(code: .actionDecodingFailed, stepIndex: index))
+            }
+        }
+        self.init(steps: steps, expectation: document.expectation)
     }
 }

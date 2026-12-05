@@ -184,6 +184,7 @@ extension OutputPolicy {
 1. `document.format != TraceDocument.format` または `document.schemaVersion != 1` → `unsupportedSchemaVersion`（`stepIndex: nil`）。
 2. 期待値の矛盾 → `malformedDocument`（`stepIndex: nil`）: `stepCount < 0`、`stepCount > steps.count`、`status == .violation && specificationID == nil`。
 3. **すべてのステップの構造** を前から調べる → `malformedDocument`（`stepIndex: i`）: `kind == .action && name == nil`、`isRedacted && payload != nil`。
+   - （PR-8b レビュー軽微 2 で追記）JSON の入口（`replay(json:)`）では、`isRedacted && payload != nil` のステップは PR-8a の `TraceDocument.Step` の復号が先に拒否するので、`malformedDocument` の `stepIndex` は `nil` になる。`stepIndex: i` が付くのは、メモリ上の `TraceDocument` を渡した場合だけ。
 4. **すべてのステップの復号** を前から行う。ステップ `i` で:
    1. `kind != .action` → `unknownStepKind`
    2. `isRedacted` → `redactedPayload`
@@ -321,6 +322,8 @@ for bytes in [
 | D-8b-9 | `ConfigurationError.invalidBudget` の文字列は `"observationBudget.wallClock"` | 作業中の PR-6 の `explore` の検査と同じ文字列。PR-6 のマージ版で変わっていたら、PR-6 に合わせる（§8 の見直し点） |
 | D-8b-11 | 再生で `tearDown` が `.notConfirmed` を返したときは、`runTrial` の判定（`incomplete(isolationNotConfirmed)`）をそのまま返し、`stopReason` は `.completed` | 再生には次の試行がないが、隔離を確認できなかったことを利用者に知らせる手段は判定しかない。全ステップは送って観測しているので、停止理由は `completed` |
 | D-8b-10 | 別プロセスでの比較はテストではなく CI のステップと手元のコマンドで行う | `swift test` の中から `swift run` を呼ぶとビルドのロックで止まりうる。テストから実行ファイルの場所を探す方法はプラットフォームごとに違う（PR-0-review 軽微 3） |
+
+（PR-8b レビュー軽微 5 で追記）結果の文書の再生では、`trace` 以外の既知のフィールド（`status` など）の型を調べない。DESIGN §5.4 の「必須フィールドの欠落」は、結果の文書では `trace` にだけ適用する（テスト 2 が `"status": false` を受け付けることを固定している）。
 
 ## 5. テスト（`Tests/StateCheckCoreTests/TraceTests.swift`）
 

@@ -31,6 +31,14 @@ jobs:
         run: xcrun swift build --build-tests
       - name: Run all tests
         run: xcrun swift test
+      - name: Determinism probe (T4 b)
+        run: |
+          xcrun swift build --product DeterminismProbe
+          BIN="$(xcrun swift build --show-bin-path)/DeterminismProbe"
+          "$BIN" > "$RUNNER_TEMP/probe-1.json"
+          "$BIN" > "$RUNNER_TEMP/probe-2.json"
+          cmp "$RUNNER_TEMP/probe-1.json" "$RUNNER_TEMP/probe-2.json"
+          test -s "$RUNNER_TEMP/probe-1.json"
 
   linux-core:
     name: Linux · Core / Swift 6.4.2
