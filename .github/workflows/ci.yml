@@ -43,9 +43,12 @@ jobs:
           persist-credentials: false
       - name: Check toolchain
         run: swift --version
-      # Swift Build selects a test product before compiling its dependencies.
-      - name: Build and run Core tests
-        run: swift test --build-system swiftbuild --test-product StateCheckCoreTests
+      # The native build system is used on Linux: `--build-system swiftbuild --test-product`
+      # built the tests but did not produce the test runner (posix_spawn ENOENT, run 47450278028).
+      - name: Build Core alone
+        run: swift build --target StateCheckCore
+      - name: Run Core tests
+        run: swift test --filter StateCheckCoreTests
 
   linux-integration:
     name: Linux · Core and Testing integration / Swift 6.4.2
