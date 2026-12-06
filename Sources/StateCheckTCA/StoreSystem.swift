@@ -3,31 +3,51 @@ import ComposableArchitecture
 import Dispatch
 import StateCheckCore
 
-enum StoreSystemError: Error, Sendable {
-    // 1c should distinguish rejected sends after gate closure from observation after Store release.
+public enum StoreSystemError: Error, Sendable {
+    /// The trial's input and effect delivery gate is closed.
+    case deliveryClosed
+    /// The trial has released its Store.
     case tornDown
 }
 
-struct NonExternalActionError: Error, Sendable, CustomStringConvertible {
-    var description: String { "外部 Action として宣言されていない Action が入力に含まれる" }
+public struct NonExternalActionError: Error, Sendable, CustomStringConvertible {
+    public var description: String { "外部 Action として宣言されていない Action が入力に含まれる" }
 }
 
+/// A fresh TCA Store for one StateCheck trial. State must have value semantics.
 @MainActor
-final class StoreSystem<State: ObservableState, Action: Sendable> {
+public final class StoreSystem<State: ObservableState, Action: Sendable>: TestSystem {
     let tracker: EffectTracker
-    private let store: Store<State, Action>
+    private let dependencyScope: StoreDependencyScope
+    private var store: Store<State, Action>?
     private let isExternalAction: @MainActor (Action) -> Bool
     private(set) var tasks: [StoreTask] = []
+    private var teardown: Task<IsolationReport, Never>?
+
+    /// Configure fresh dependencies and explicitly declare their isolation for this trial.
+    /// The action predicate must classify actions without side effects.
+    public convenience init(
+        initialState: State,
+        isExternalAction: @escaping @MainActor (Action) -> Bool,
+        configureDependencies: @escaping @MainActor (inout DependencyValues, StoreDependencyScope) -> Void,
+        reduce: @escaping (inout State, Action) -> StoreEffect<Action>
+    ) {
+        self.init(initialState: initialState, isExternalAction: isExternalAction, observationClock: .continuous(),
+                  configureDependencies: configureDependencies, reduce: reduce)
+    }
 
     init(
         initialState: State,
         isExternalAction: @escaping @MainActor (Action) -> Bool,
-        observationClock: EffectTracker.ObservationClock = .continuous(),
+        observationClock: EffectTracker.ObservationClock,
+        configureDependencies: @escaping @MainActor (inout DependencyValues, StoreDependencyScope) -> Void = { _, _ in },
         reduce: @escaping (inout State, Action) -> StoreEffect<Action>
     ) {
         let tracker = EffectTracker(clock: observationClock)
         let delivery = StoreDelivery(tracker: tracker, isExternalAction: isExternalAction)
+        let dependencyScope = StoreDependencyScope()
         self.tracker = tracker
+        self.dependencyScope = dependencyScope
         self.isExternalAction = isExternalAction
         store = Store(initialState: initialState) {
             Reduce { state, action in
@@ -35,23 +55,52 @@ final class StoreSystem<State: ObservableState, Action: Sendable> {
                 let effect = reduce(&state, action)
                 return MainActor.assumeIsolated { delivery.adapt(effect) }
             }
+        } withDependencies: {
+            configureDependencies(&$0, dependencyScope)
         }
     }
 
-    func send(_ action: Action) async throws {
+    public func send(_ action: Action) async throws {
         try Task.checkCancellation()
-        guard tracker.isOpen else { throw StoreSystemError.tornDown }
+        guard tracker.isOpen, let store else { throw StoreSystemError.deliveryClosed }
         guard isExternalAction(action) else { throw NonExternalActionError() }
         tasks.append(store.send(action))
         try Task.checkCancellation()
     }
 
-    func awaitBoundary(budget: ObservationBudget) async -> BoundaryResult {
+    public func awaitBoundary(budget: ObservationBudget) async -> BoundaryResult {
         await tracker.awaitBoundary(budget: budget)
     }
 
-    func currentBoundary() -> BoundaryResult { tracker.currentBoundary() }
-    func snapshot() -> State { store.state }
+    public func currentBoundary() -> BoundaryResult { tracker.currentBoundary() }
+
+    public func snapshot() throws -> State {
+        guard let store else { throw StoreSystemError.tornDown }
+        return store.state
+    }
+
+    public func tearDown(_ end: TrialEnd) async -> IsolationReport {
+        if let teardown { return await teardown.value }
+
+        let deadline = tracker.isolationDeadline()
+        tracker.stopDelivery(reason: "trialTearDown")
+        let dependencyFailure = dependencyScope.close()
+        let exit = tracker.prepareForCancellation(deadline: deadline)
+        for task in tasks { task.cancel() }
+        tasks.removeAll()
+        store = nil
+
+        // The exploring task can already be cancelled. Keep the isolation wait independent.
+        let teardown = Task { @MainActor [tracker] in
+            let unfinished = await tracker.waitForBodyExit(exit)
+            var failures: [String] = []
+            if !unfinished.isEmpty { failures.append("effectBodiesUnfinished: \(unfinished)") }
+            if let dependencyFailure { failures.append(dependencyFailure) }
+            return failures.isEmpty ? IsolationReport.isolated : .notConfirmed(reason: failures.joined(separator: "; "))
+        }
+        self.teardown = teardown
+        return await teardown.value
+    }
 }
 
 @MainActor

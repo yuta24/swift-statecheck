@@ -28,7 +28,7 @@ struct StoreEffectTests {
         second.open()
         #expect(await system.awaitBoundary(budget: .default) == .quiescent)
         #expect(system.currentBoundary() == .quiescent)
-        #expect(system.snapshot().actions == [.start, .response, .finished])
+        #expect(try system.snapshot().actions == [.start, .response, .finished])
         #expect(system.tracker.startedCount == 2)
         #expect(system.tracker.endedCount == 2)
         #expect(system.tracker.permittedDeliveries == 2)
@@ -45,7 +45,7 @@ struct StoreEffectTests {
         await productSecond.waitForArrival()
         productSecond.open()
         await task.finish()
-        #expect(product.state == system.snapshot())
+        #expect(try product.state == system.snapshot())
     }
 
     @Test func t04SynchronousSendMatchesNativeStoreOrder() async throws {
@@ -61,12 +61,12 @@ struct StoreEffectTests {
         #expect(onMainQueue, "UIScheduler inline delivery requires the main queue specific value")
         await #expect(throws: NonExternalActionError.self) { try await system.send(.response) }
         try await system.send(.synchronize)
-        #expect(system.snapshot().actions == [.synchronize, .response])
+        #expect(try system.snapshot().actions == [.synchronize, .response])
         try await system.send(.checkpoint)
         product.send(.synchronize)
         product.send(.checkpoint)
-        #expect(system.snapshot().actions == [.synchronize, .response, .checkpoint])
-        #expect(system.snapshot() == product.state)
+        #expect(try system.snapshot().actions == [.synchronize, .response, .checkpoint])
+        #expect(try system.snapshot() == product.state)
         #expect(system.tracker.registeredCount == 0)
         #expect(system.tracker.permittedDeliveries == 1)
         #expect(system.tracker.reducerArrivals == 1)
@@ -91,8 +91,8 @@ struct StoreEffectTests {
         #expect(system.tracker.endedCount == 1)
         #expect(system.tracker.permittedDeliveries == 0)
         #expect(system.tracker.reducerArrivals == 0)
-        #expect(system.snapshot().actions == [.start])
-        await #expect(throws: StoreSystemError.tornDown) { try await system.send(.checkpoint) }
+        #expect(try system.snapshot().actions == [.start])
+        await #expect(throws: StoreSystemError.deliveryClosed) { try await system.send(.checkpoint) }
     }
 
     @Test func t04CoreRechecksAfterQuiescentHintBeforeEvaluatingSpecification() async throws {
@@ -300,7 +300,7 @@ struct StoreEffectTests {
         }
         try await system.send(.start)
         for task in system.tasks { await task.finish() }
-        #expect(system.snapshot().actions == [.start])
+        #expect(try system.snapshot().actions == [.start])
         #expect(system.tracker.permittedDeliveries == 0)
         #expect(system.tracker.reducerArrivals == 0)
         #expect(await system.awaitBoundary(budget: .init(wallClock: .zero)) == .notQuiescent(.init(
@@ -438,7 +438,7 @@ private final class ExplorationSystem: TestSystem {
     }
 
     func currentBoundary() -> BoundaryResult { system.currentBoundary() }
-    func snapshot() -> State { system.snapshot() }
+    func snapshot() throws -> State { try system.snapshot() }
 
     func tearDown(_ end: TrialEnd) async -> IsolationReport {
         // Test fixtures own every gate and have no external dependencies.

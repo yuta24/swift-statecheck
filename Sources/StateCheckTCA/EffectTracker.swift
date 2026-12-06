@@ -6,6 +6,8 @@ import StateCheckCore
 final class EffectTracker {
     struct ObservationClock {
         let now: @MainActor () -> Duration
+        // Wait for the absolute deadline on the same monotonic clock as `now`.
+        // Suspend until released by the deadline or cancellation. An injected error is a test event.
         let sleep: @MainActor (Duration) async throws -> Void
 
         static func continuous() -> Self {
@@ -27,18 +29,25 @@ final class EffectTracker {
 
     private enum Body { case registered, running }
 
+    private struct BodyExitWait {
+        let deadline: Duration
+        let continuation: AsyncStream<[Int]>.Continuation
+    }
+
     private let clock: ObservationClock
     private var bodies: [Int: Body] = [:]
     private var observers: [Int: Observer] = [:]
     private var nextObserverID = 0
     private var diagnostic: String?
     private var budgetFailure: NotQuiescentReason?
+    private var bodyExitWait: BodyExitWait?
 
     private(set) var registeredCount = 0
     private(set) var startedCount = 0
     private(set) var endedCount = 0
     private(set) var permittedDeliveries = 0
     private(set) var reducerArrivals = 0
+    private(set) var cancellationRequestedIDs: [Int]?
 
     var isOpen: Bool { diagnostic == nil }
     var pendingIDs: [Int] { bodies.keys.sorted() }
@@ -64,10 +73,12 @@ final class EffectTracker {
     func end(_ id: Int) {
         // A late exit cannot erase the evidence present at an observer's deadline.
         resolveObservers()
+        resolveBodyExit()
         let body = bodies.removeValue(forKey: id)
         precondition(body == .running)
         endedCount += 1
         resolveObservers()
+        resolveBodyExit()
     }
 
     func stopDelivery(reason: String) {
@@ -102,7 +113,9 @@ final class EffectTracker {
 
     func awaitBoundary(budget: ObservationBudget) async -> BoundaryResult {
         let current = currentBoundary()
-        if current.isObservable || budgetFailure != nil || Task.isCancelled { return current }
+        if current.isObservable || budgetFailure != nil || cancellationRequestedIDs != nil || Task.isCancelled {
+            return current
+        }
         if budget.wallClock <= .zero {
             budgetFailure = .init(code: .observationBudgetExceeded, detail: boundaryDetail)
             resolveObservers()
@@ -148,6 +161,44 @@ final class EffectTracker {
                 finishObserver(id, with: currentBoundary())
             }
         }
+    }
+
+    func isolationDeadline() -> Duration { clock.now() + .seconds(2) }
+
+    func prepareForCancellation(deadline: Duration) -> AsyncStream<[Int]> {
+        cancellationRequestedIDs = pendingIDs
+        // Buffer the outcome if a body exits before the teardown task starts waiting.
+        let exit = AsyncStream<[Int]>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        bodyExitWait = BodyExitWait(deadline: deadline, continuation: exit.continuation)
+        for id in Array(observers.keys) { finishObserver(id, with: currentBoundary()) }
+        resolveBodyExit()
+        return exit.stream
+    }
+
+    func waitForBodyExit(_ exit: AsyncStream<[Int]>) async -> [Int] {
+        let timer = bodyExitWait.map { wait in
+            Task { @MainActor in
+                // If the clock fails, return the unfinished IDs conservatively.
+                _ = try? await clock.sleep(wait.deadline)
+                guard !Task.isCancelled else { return }
+                finishBodyExit()
+            }
+        }
+        defer { timer?.cancel() }
+        var results = exit.makeAsyncIterator()
+        return await results.next() ?? pendingIDs
+    }
+
+    private func resolveBodyExit() {
+        guard let wait = bodyExitWait, bodies.isEmpty || clock.now() >= wait.deadline else { return }
+        finishBodyExit()
+    }
+
+    private func finishBodyExit() {
+        guard let wait = bodyExitWait else { return }
+        bodyExitWait = nil
+        wait.continuation.yield(pendingIDs)
+        wait.continuation.finish()
     }
 
     private var boundaryDetail: String {

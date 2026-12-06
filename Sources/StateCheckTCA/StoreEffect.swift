@@ -1,16 +1,17 @@
 #if TCA
 import ComposableArchitecture
 
-struct StoreEffect<Action: Sendable>: Sendable {
-    struct Send: Sendable {
+/// An effect shared between a StateCheck trial and a production TCA reducer.
+public struct StoreEffect<Action: Sendable>: Sendable {
+    public struct Send: Sendable {
         let deliver: @MainActor @Sendable (Action) -> Void
 
-        @MainActor func callAsFunction(_ action: Action) {
+        @MainActor public func callAsFunction(_ action: Action) {
             deliver(action)
         }
     }
 
-    enum UnobservedReason: String, Sendable {
+    public enum UnobservedReason: String, Sendable {
         case unsupportedEffect
         case unattributedEffect
         case longLivedEffect
@@ -30,24 +31,26 @@ struct StoreEffect<Action: Sendable>: Sendable {
         self.operation = operation
     }
 
-    static var none: Self { Self(.none) }
+    public static var none: Self { Self(.none) }
 
-    static func send(_ action: Action) -> Self {
+    public static func send(_ action: Action) -> Self {
         Self(.send(action))
     }
 
-    static func run(operation: @escaping @MainActor @Sendable (Send) async -> Void) -> Self {
+    /// Await work directly and send only internal actions during the body.
+    public static func run(operation: @escaping @MainActor @Sendable (Send) async -> Void) -> Self {
         Self(.run(operation))
     }
 
-    static func unobserved(
+    /// Makes the trial unobservable. The factory runs only when converting to a production effect.
+    public static func unobserved(
         _ reason: UnobservedReason,
         makeEffect: @escaping @Sendable () -> Effect<Action>
     ) -> Self {
         Self(.unobserved(reason, makeEffect))
     }
 
-    nonisolated func asEffect() -> Effect<Action> {
+    public nonisolated func asEffect() -> Effect<Action> {
         switch operation {
         case .none: return .none
         case .send(let action): return .send(action)

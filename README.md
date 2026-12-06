@@ -6,7 +6,7 @@ StateCheck is stateful, property-based testing: you write a specification (invar
 
 ## Status
 
-Phase 1 (Core MVP). The API is 0.x and may change. The TCA adapter (Phase 2) and the Simulation Runtime for controlling asynchronous effects (Phase 3) are not implemented yet.
+The API is 0.x and may change. The opt-in TCA adapter supports trials with synchronous transitions and finite effects. The Simulation Runtime for controlling asynchronous effects is planned for Phase 3.
 
 ## Requirements
 
@@ -35,6 +35,19 @@ targets: [
     ),
 ]
 ```
+
+### TCA trait
+
+Enable the `TCA` trait on the package dependency and add the `StateCheckTCA` product to your test target. Keep `StateCheckCore` and `StateCheckTesting` if you import them directly.
+
+```swift
+.package(url: "https://github.com/yuta24/swift-statecheck", branch: "main", traits: [.defaults, "TCA"])
+.product(name: "StateCheckTCA", package: "swift-statecheck")
+```
+
+Use a fresh `StoreSystem` in each trial factory. Give it an `@ObservableState` value, an external-action predicate, dependency configuration, and a shared reducer that returns `StoreEffect`. If the reducer has no dependency side effects, call `scope.declareNoDependencies()` in `configureDependencies`. Otherwise, create trial-local dependencies, wrap each operation with `wrap` or `wrapAsync`, and declare `scope.declareAllDependenciesWrapped()` once every path is covered. In an async operation, call `scope.checkOpen()` after suspension before writing state or invoking a callback.
+
+Trials observe `.none`, internal `.send` on the main queue, and finite `.run` bodies. The production reducer can use the same transition with `Reduce { state, action in transition(&state, action).asEffect() }`. The `.run` body runs on the main actor in both paths. For a production `.merge`, `.cancellable`, or `.cancel(id:)` branch, create the native effect inside `.unobserved(.unsupportedEffect) { ... }`. TCA applies `.cancel(id:)` when the effect is created, so creating it in advance and capturing it in the closure can cancel work too early. A trial reports that branch as unobservable without calling the factory. For `Scope`, `ifLet`, and `forEach`, tracking requires moving the relevant branches into the shared transition and routing them from the trial's root reducer. [TCA design](docs/phase2/DESIGN.md#3-公開-api-案) · [Migration experiments](Spikes/Phase2T11Migration/FINDINGS-untested-forms.md)
 
 ## Quick start
 

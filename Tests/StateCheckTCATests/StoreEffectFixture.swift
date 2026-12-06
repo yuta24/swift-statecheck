@@ -74,4 +74,17 @@ enum StoreEffectFixture {
         }
     }
 }
+
+private enum IsolationDependencyKey: DependencyKey {
+    static let liveValue: @Sendable () async throws -> Int = {
+        preconditionFailure("Install a trial-local dependency before using it")
+    }
+}
+
+extension DependencyValues {
+    var isolationDependency: @Sendable () async throws -> Int {
+        get { self[IsolationDependencyKey.self] }
+        set { self[IsolationDependencyKey.self] = newValue }
+    }
+}
 #endif
