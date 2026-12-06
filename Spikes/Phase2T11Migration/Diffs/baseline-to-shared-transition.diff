@@ -1,0 +1,151 @@
+--- Spikes/Phase2T11Migration/Sources/MigrationBaseline/BaselineSearchFeature.swift
++++ Spikes/Phase2T11Migration/Sources/MigrationFeature/SearchFeature.swift
+@@ -1,86 +1,77 @@
+ import ComposableArchitecture
+-import MigrationFeature
+ 
+-/// A search feature whose responses arrive asynchronously.
+-///
+-/// `.searchResponse` is an *internal* action: it is produced by an effect, never by the user.
+-@Reducer
+-public struct BaselineSearchFeature {
+-  public enum Mode: Sendable, Equatable {
+-    /// Applies every response, whatever the current query is (stale response bug).
+-    case buggyStaleResponse
+-    /// Applies a response only if it belongs to the current query.
+-    case guarded
+-    /// Cancels the in-flight search when the query changes (`.cancellable(id:cancelInFlight:)`).
+-    case cancelInFlight
+-  }
++package struct SearchFeature {
++    package enum Mode: Sendable, Equatable {
++        case buggyStaleResponse, guarded, cancelInFlight
++    }
+ 
+-  @ObservableState
+-  public struct State: Equatable, Sendable {
+-    public var query: String = ""
+-    public var results: [String] = []
+-    /// The query whose results are currently displayed. `nil` means "no results applied yet".
+-    public var appliedQuery: String?
+-    public var status: String = "idle"
++    @ObservableState
++    package struct State: Equatable, Sendable {
++        package var query: String = ""
++        package var results: [String] = []
++        package var appliedQuery: String?
++        package var status: String = "idle"
+ 
+-    public init() {}
+-  }
++        package init() {}
++    }
+ 
+-  public enum Action: Equatable, Sendable {
+-    /// User intent.
+-    case searchQueryChanged(String)
+-    /// Internal response produced by the search effect.
+-    case searchResponse(query: String, results: [String])
+-  }
++    package enum Action: Equatable, Sendable {
++        case searchQueryChanged(String)
++        case searchResponse(query: String, results: [String])
+ 
+-  public enum CancelID: Hashable, Sendable { case search }
++        package var isExternal: Bool {
++            if case .searchQueryChanged = self { return true }
++            return false
++        }
++    }
+ 
+-  let mode: Mode
++    package enum CancelID: Hashable, Sendable { case search }
+ 
+-  public init(mode: Mode = .guarded) {
+-    self.mode = mode
+-  }
++    package struct Request: Sendable {
++        let query: String
++        let client: SearchClient
+ 
+-  @Dependency(\.searchClient) var searchClient
++        package func response() async -> Action {
++            .searchResponse(query: query, results: (try? await client.search(query)) ?? [])
++        }
+ 
+-  public var body: some ReducerOf<Self> {
+-    Reduce { state, action in
+-      switch action {
+-      case let .searchQueryChanged(query):
+-        state.query = query
+-        guard !query.isEmpty else {
+-          state.results = []
+-          state.appliedQuery = nil
+-          state.status = "idle"
+-          return .none
++        @MainActor package func run(send: (Action) -> Void) async {
++            MainActor.preconditionIsolated()
++            let response = await response()
++            MainActor.preconditionIsolated()
++            send(response)
+         }
+-        state.status = "searching"
+-        let effect = Effect<Action>.run { [searchClient] send in
+-          let results = (try? await searchClient.search(query)) ?? []
+-          await send(.searchResponse(query: query, results: results))
+-        }
+-        switch self.mode {
+-        case .cancelInFlight:
+-          return effect.cancellable(id: CancelID.search, cancelInFlight: true)
+-        case .buggyStaleResponse, .guarded:
+-          return effect
+-        }
++    }
+ 
+-      case let .searchResponse(query, results):
+-        switch self.mode {
+-        case .buggyStaleResponse:
+-          state.results = results
+-          state.appliedQuery = query
+-          state.status = "idle"
+-        case .guarded, .cancelInFlight:
+-          guard query == state.query else { return .none }
+-          state.results = results
+-          state.appliedQuery = query
+-          state.status = "idle"
++    package enum Command {
++        case none, search(Request), cancellable(Request)
++    }
++
++    let mode: Mode
++    @Dependency(\.searchClient) var searchClient
++
++    package init(mode: Mode) { self.mode = mode }
++
++    package func transition(_ state: inout State, _ action: Action) -> Command {
++        switch action {
++        case .searchQueryChanged(let query):
++            state.query = query
++            guard !query.isEmpty else {
++                state.results = []
++                state.appliedQuery = nil
++                state.status = "idle"
++                return .none
++            }
++            state.status = "searching"
++            let request = Request(query: query, client: searchClient)
++            return mode == .cancelInFlight ? .cancellable(request) : .search(request)
++
++        case .searchResponse(let query, let results):
++            guard mode == .buggyStaleResponse || query == state.query else { return .none }
++            state.results = results
++            state.appliedQuery = query
++            state.status = "idle"
++            return .none
+         }
+-        return .none
+-      }
+     }
+-  }
+ }
+-

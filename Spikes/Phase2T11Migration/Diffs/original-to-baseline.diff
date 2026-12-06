@@ -1,0 +1,42 @@
+--- Spikes/TCAAdapter/Sources/TCAAdapterSpike/Features/SearchFeature.swift
++++ Spikes/Phase2T11Migration/Sources/MigrationBaseline/BaselineSearchFeature.swift
+@@ -1,10 +1,11 @@
+ import ComposableArchitecture
++import MigrationFeature
+ 
+ /// A search feature whose responses arrive asynchronously.
+ ///
+ /// `.searchResponse` is an *internal* action: it is produced by an effect, never by the user.
+ @Reducer
+-public struct SearchFeature {
++public struct BaselineSearchFeature {
+   public enum Mode: Sendable, Equatable {
+     /// Applies every response, whatever the current query is (stale response bug).
+     case buggyStaleResponse
+@@ -83,26 +84,3 @@
+   }
+ }
+ 
+-extension SearchFeature {
+-  /// The displayed results must belong to the current query.
+-  public static let consistentResultsInvariant = Invariant<State>("results-match-query") { state in
+-    guard let appliedQuery = state.appliedQuery else { return true }
+-    return appliedQuery == state.query
+-  }
+-
+-  /// Actions that an explorer is allowed to send. `.searchResponse` is internal.
+-  public static let externalActions: [Action] = [
+-    .searchQueryChanged("A"),
+-    .searchQueryChanged("B"),
+-    .searchQueryChanged(""),
+-  ]
+-}
+-
+-extension SearchFeature.Action {
+-  /// A typed predicate instead of an ad-hoc allowlist. Generators should be built on this so that
+-  /// internal (effect-produced) actions cannot be generated (CONCEPT.md §7).
+-  public static func isExternal(_ action: Self) -> Bool {
+-    if case .searchResponse = action { return false }
+-    return true
+-  }
+-}
