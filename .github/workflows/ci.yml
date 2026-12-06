@@ -23,22 +23,49 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check toolchain
+      - name: Build and test with default traits
+        shell: bash
         run: |
+          set -euo pipefail
           xcodebuild -version
           xcrun swift --version | grep -F 'Apple Swift version 6.4.2 '
-      - name: Build all targets and tests
-        run: xcrun swift build --build-tests
-      - name: Run all tests
-        run: xcrun swift test
-      - name: Determinism probe (T4 b)
-        run: |
-          xcrun swift build --product DeterminismProbe
-          BIN="$(xcrun swift build --show-bin-path)/DeterminismProbe"
-          "$BIN" > "$RUNNER_TEMP/probe-1.json"
-          "$BIN" > "$RUNNER_TEMP/probe-2.json"
-          cmp "$RUNNER_TEMP/probe-1.json" "$RUNNER_TEMP/probe-2.json"
-          test -s "$RUNNER_TEMP/probe-1.json"
+          check="$(mktemp -d "$RUNNER_TEMP/statecheck-macos.XXXXXX")"
+          root="$check/package"
+          mkdir -p "$root"
+          cp -R Package.swift Sources Tests "$root/"
+          mkdir -p "$root/docs"
+          cp -R README.md "$root/"
+          cp -R docs/schemas "$root/docs/"
+          spm() {
+            local area="$check/$1" command="$2"
+            shift 2
+            mkdir -p "$area"
+            CLANG_MODULE_CACHE_PATH="$area/clang" SWIFTPM_MODULECACHE_OVERRIDE="$area/swift" \
+              xcrun swift "$command" --package-path "$root" --disable-sandbox \
+              --scratch-path "$area/build" --cache-path "$area/cache" \
+              --config-path "$area/config" --security-path "$area/security" "$@"
+          }
+          spm core build --target StateCheckCore
+          spm all package resolve
+          spm all package show-dependencies --format json > "$check/graph.json"
+          python3 -c 'import json, sys; g = json.load(sys.stdin); assert g["dependencies"] == g["traits"] == []' < "$check/graph.json"
+          spm all build --build-tests
+          spm all test list > "$check/tests.txt"
+          if grep -Fq StateCheckTCATests "$check/tests.txt"; then exit 1; fi
+          spm all test
+          test -z "$(find "$check/core/build" -name 'StateCheckTCA*.swiftmodule' -o -name 'libStateCheckTCA.*' -o -path '*/StateCheckTCA*.build/*.o')"
+          test -z "$(find "$check/core" "$check/all" -iname '*composablearchitecture*' -o -iname '*swift-composable-architecture*')"
+          test -n "$(find "$check/all/build" -name StateCheckTCA.swiftmodule)"
+          test -n "$(find "$check/all/build" -name StateCheckTCATests.swiftmodule)"
+          if [[ -f "$root/Package.resolved" ]] && grep -F swift-composable-architecture "$root/Package.resolved"; then exit 1; fi
+
+          # Determinism probe (T4 b)
+          spm all build --product DeterminismProbe
+          bin="$(spm all build --show-bin-path)/DeterminismProbe"
+          "$bin" > "$check/probe-1.json"
+          "$bin" > "$check/probe-2.json"
+          cmp "$check/probe-1.json" "$check/probe-2.json"
+          test -s "$check/probe-1.json"
 
   linux-core:
     name: Linux · Core / Swift 6.4.2
@@ -49,14 +76,34 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check toolchain
-        run: swift --version
       # The native build system is used on Linux: `--build-system swiftbuild --test-product`
       # built the tests but did not produce the test runner (posix_spawn ENOENT, run 47450278028).
-      - name: Build Core alone
-        run: swift build --target StateCheckCore
-      - name: Run Core tests
-        run: swift test --filter StateCheckCoreTests
+      - name: Build Core alone and run Core tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift --version
+          check="$(mktemp -d "$RUNNER_TEMP/statecheck-linux-core.XXXXXX")"
+          root="$check/package"
+          mkdir -p "$root"
+          cp -R Package.swift Sources Tests "$root/"
+          mkdir -p "$root/docs"
+          cp -R docs/schemas "$root/docs/"
+          spm() {
+            local area="$check/$1" command="$2"
+            shift 2
+            mkdir -p "$area"
+            CLANG_MODULE_CACHE_PATH="$area/clang" SWIFTPM_MODULECACHE_OVERRIDE="$area/swift" \
+              swift "$command" --package-path "$root" --disable-sandbox \
+              --scratch-path "$area/build" --cache-path "$area/cache" \
+              --config-path "$area/config" --security-path "$area/security" "$@"
+          }
+          spm core build --target StateCheckCore
+          test -z "$(find "$check/core/build" -name 'StateCheckTCA*.swiftmodule' -o -name 'libStateCheckTCA.*' -o -path '*/StateCheckTCA*.build/*.o')"
+          spm tests package resolve
+          spm tests test --filter StateCheckCoreTests
+          test -z "$(find "$check/core" "$check/tests" -iname '*composablearchitecture*' -o -iname '*swift-composable-architecture*')"
+          if [[ -f "$root/Package.resolved" ]] && grep -F swift-composable-architecture "$root/Package.resolved"; then exit 1; fi
 
   linux-integration:
     name: Linux · Core and Testing integration / Swift 6.4.2
@@ -67,9 +114,240 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Check toolchain
-        run: swift --version
-      - name: Build all targets and tests
-        run: swift build --build-tests
-      - name: Run all tests
-        run: swift test
+      - name: Build and test with default traits
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift --version
+          check="$(mktemp -d "$RUNNER_TEMP/statecheck-linux-integration.XXXXXX")"
+          root="$check/package"
+          mkdir -p "$root"
+          cp -R Package.swift Sources Tests "$root/"
+          mkdir -p "$root/docs"
+          cp -R README.md "$root/"
+          cp -R docs/schemas "$root/docs/"
+          spm() {
+            local command="$1"
+            shift
+            CLANG_MODULE_CACHE_PATH="$check/clang" SWIFTPM_MODULECACHE_OVERRIDE="$check/swift" \
+              swift "$command" --package-path "$root" --disable-sandbox \
+              --scratch-path "$check/build" --cache-path "$check/cache" \
+              --config-path "$check/config" --security-path "$check/security" "$@"
+          }
+          spm package resolve
+          spm build --build-tests
+          spm test list > "$check/tests.txt"
+          if grep -Fq StateCheckTCATests "$check/tests.txt"; then exit 1; fi
+          spm test
+          test -z "$(find "$check" -iname '*composablearchitecture*' -o -iname '*swift-composable-architecture*')"
+          test -n "$(find "$check/build" -name StateCheckTCA.swiftmodule)"
+          test -n "$(find "$check/build" -name StateCheckTCATests.swiftmodule)"
+          if [[ -f "$root/Package.resolved" ]] && grep -F swift-composable-architecture "$root/Package.resolved"; then exit 1; fi
+
+  macos-tca:
+    name: TCA macOS ${{ matrix.tca }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tca: ["1.26.0", "1.26.2"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TCA_VERSION: ${{ matrix.tca }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare isolated paths
+        id: cell
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d "$RUNNER_TEMP/statecheck-tca-$TCA_VERSION.XXXXXX")"
+          mkdir -p "$dir/artifact"
+          printf 'dir=%s\n' "$dir" >> "$GITHUB_OUTPUT"
+      - name: Resolve, build and test the requested version
+        shell: bash
+        env:
+          CHECK: ${{ steps.cell.outputs.dir }}
+        run: |
+          set -euo pipefail
+          ON="$CHECK/on-$TCA_VERSION"
+          AREA="$CHECK/run-$TCA_VERSION"
+          ARTIFACT="$CHECK/artifact"
+          LOCK="$ON/Package.resolved"
+          copy_root() {
+            mkdir -p "$1/docs"
+            cp -R "$GITHUB_WORKSPACE/Package.swift" "$GITHUB_WORKSPACE/Sources" \
+              "$GITHUB_WORKSPACE/Tests" "$GITHUB_WORKSPACE/README.md" "$1/"
+            cp -R "$GITHUB_WORKSPACE/docs/schemas" "$1/docs/"
+          }
+          spm() {
+            local area="$1" root="$2" command="$3"
+            shift 3
+            mkdir -p "$area"
+            CLANG_MODULE_CACHE_PATH="$area/clang" SWIFTPM_MODULECACHE_OVERRIDE="$area/swift" \
+              xcrun swift "$command" --package-path "$root" --disable-sandbox \
+              --scratch-path "$area/build" --cache-path "$area/cache" \
+              --config-path "$area/config" --security-path "$area/security" "$@"
+          }
+          pin() {
+            python3 - "$1" "$TCA_VERSION" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          pins = json.loads(Path(sys.argv[1]).read_text())["pins"]
+          matched = [pin["state"] for pin in pins if pin["identity"] == "swift-composable-architecture"]
+          if len(matched) != 1 or matched[0].get("version") != sys.argv[2] or not matched[0].get("revision"):
+              raise SystemExit(f"unexpected TCA pin: {matched}")
+          print(json.dumps(sorted(pins, key=lambda pin: pin["identity"]), indent=2, sort_keys=True))
+          PY
+          }
+          copy_root "$ON"
+          {
+            printf 'trait=TCA\nTCA_VERSION=%s\n' "$TCA_VERSION"
+            uname -sm
+            xcrun swift --version
+            xcodebuild -version
+            sw_vers
+            xcrun --sdk macosx --show-sdk-version
+          } 2>&1 | tee "$ARTIFACT/environment.txt"
+          grep -F 'Apple Swift version 6.4.2 ' "$ARTIFACT/environment.txt"
+
+          spm "$AREA" "$ON" package --traits TCA resolve 2>&1 | tee "$ARTIFACT/resolve.log"
+          cp "$LOCK" "$ARTIFACT/initial-Package.resolved"
+          spm "$AREA" "$ON" package --traits TCA resolve swift-composable-architecture \
+            --version "$TCA_VERSION" 2>&1 | tee "$ARTIFACT/pin-resolve.log"
+          cp "$LOCK" "$ARTIFACT/Package.resolved"
+          pin "$LOCK" | tee "$ARTIFACT/pins.json"
+          LOCKED=(--only-use-versions-from-resolved-file --traits TCA)
+          spm "$AREA" "$ON" build "${LOCKED[@]}" --product StateCheckTCA -v 2>&1 | tee "$ARTIFACT/build.log"
+          pin "$LOCK" | diff - "$ARTIFACT/pins.json"
+          spm "$AREA" "$ON" test "${LOCKED[@]}" list > "$ARTIFACT/tests.txt" 2> "$ARTIFACT/list.log"
+          grep -F 'StateCheckTCATests.StoreSmokeTests' "$ARTIFACT/tests.txt"
+          spm "$AREA" "$ON" test "${LOCKED[@]}" --skip 'CoreDependencyTests.*packageHasNoExternalDependencies' \
+            2>&1 | tee "$ARTIFACT/test.log"
+          grep -F 'Suite StoreSmokeTests passed' "$ARTIFACT/test.log"
+          pin "$LOCK" | diff - "$ARTIFACT/pins.json"
+
+          REPLAY="$CHECK/replay-$TCA_VERSION"
+          REPLAY_AREA="$CHECK/replay-run-$TCA_VERSION"
+          copy_root "$REPLAY"
+          cp "$ARTIFACT/Package.resolved" "$REPLAY/Package.resolved"
+          spm "$REPLAY_AREA" "$REPLAY" build "${LOCKED[@]}" --product StateCheckTCA \
+            2>&1 | tee "$ARTIFACT/replay.log"
+          pin "$REPLAY/Package.resolved" | diff - "$ARTIFACT/pins.json"
+          spm "$REPLAY_AREA" "$REPLAY" test "${LOCKED[@]}" list \
+            > "$ARTIFACT/replay-tests.txt" 2> "$ARTIFACT/replay-list.log"
+          grep -F 'StateCheckTCATests.StoreSmokeTests' "$ARTIFACT/replay-tests.txt"
+          pin "$REPLAY/Package.resolved" | diff - "$ARTIFACT/pins.json"
+      - name: Save lockfile and logs
+        if: ${{ always() && steps.cell.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tca-lock-macos-${{ matrix.tca }}
+          path: ${{ steps.cell.outputs.dir }}/artifact/
+          if-no-files-found: warn
+
+  linux-traits:
+    name: Linux · Package traits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: swift:6.4.2-noble
+    steps:
+      - name: Verify trait gating with a local package
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift --version
+          check="$(mktemp -d "$RUNNER_TEMP/statecheck-linux-traits.XXXXXX")"
+          mkdir -p "$check/TCAStub/Sources/TCAStub" "$check/off/Sources/"{CoreStub,AdapterStub} \
+            "$check/off/Tests/AdapterStubTests"
+          cat > "$check/TCAStub/Package.swift" <<'SWIFT'
+          // swift-tools-version: 6.2
+          import PackageDescription
+          let package = Package(
+              name: "TCAStub",
+              products: [.library(name: "TCAStub", targets: ["TCAStub"])],
+              targets: [.target(name: "TCAStub")]
+          )
+          SWIFT
+          cat > "$check/TCAStub/Sources/TCAStub/TCAStub.swift" <<'SWIFT'
+          public let tca = "tca"
+          SWIFT
+          cat > "$check/off/Package.swift" <<'SWIFT'
+          // swift-tools-version: 6.2
+          import PackageDescription
+          let package = Package(
+              name: "TraitsFixture",
+              products: [.library(name: "AdapterStub", targets: ["AdapterStub"])],
+              traits: [.trait(name: "TCA")],
+              dependencies: [.package(path: "../TCAStub")],
+              targets: [
+                  .target(name: "CoreStub"),
+                  .target(name: "AdapterStub", dependencies: [
+                      .target(name: "CoreStub", condition: .when(traits: ["TCA"])),
+                      .product(name: "TCAStub", package: "TCAStub", condition: .when(traits: ["TCA"])),
+                  ]),
+                  .testTarget(name: "AdapterStubTests", dependencies: [
+                      .target(name: "AdapterStub", condition: .when(traits: ["TCA"])),
+                  ]),
+              ],
+              swiftLanguageModes: [.v6]
+          )
+          SWIFT
+          cat > "$check/off/Sources/CoreStub/CoreStub.swift" <<'SWIFT'
+          public let core = "core"
+          SWIFT
+          cat > "$check/off/Sources/AdapterStub/AdapterStub.swift" <<'SWIFT'
+          #if TCA
+          import CoreStub
+          import TCAStub
+          public let combined = core + "+" + tca
+          #endif
+          SWIFT
+          cat > "$check/off/Tests/AdapterStubTests/AdapterStubTests.swift" <<'SWIFT'
+          #if TCA
+          import AdapterStub
+          import Testing
+
+          @Test func traitEnablesAdapter() {
+              #expect(combined == "core+tca")
+          }
+          #endif
+          SWIFT
+          cp -R "$check/off" "$check/on"
+
+          spm() {
+            local area="$check/$1" root="$check/$2" command="$3"
+            shift 3
+            mkdir -p "$area"
+            CLANG_MODULE_CACHE_PATH="$area/clang" SWIFTPM_MODULECACHE_OVERRIDE="$area/swift" \
+              swift "$command" --package-path "$root" --disable-sandbox \
+              --scratch-path "$area/build" --cache-path "$area/cache" \
+              --config-path "$area/config" --security-path "$area/security" "$@"
+          }
+
+          spm core-run off build --target CoreStub
+          test -z "$(find "$check/core-run/build" -name 'AdapterStub*.swiftmodule' -o -name 'TCAStub.swiftmodule' -o -path '*/AdapterStub*.build/*.o' -o -path '*/TCAStub.build/*.o')"
+          spm off-run off package show-dependencies --format json | tr -d '[:space:]' > "$check/off-graph.json"
+          grep -F '"dependencies":[]' "$check/off-graph.json"
+          grep -F '"traits":[]' "$check/off-graph.json"
+          spm off-run off build --build-tests
+          test -n "$(find "$check/off-run/build" -name AdapterStub.swiftmodule)"
+          test -n "$(find "$check/off-run/build" -name AdapterStubTests.swiftmodule)"
+          test -z "$(find "$check/off-run/build" -name 'TCAStub.swiftmodule' -o -path '*/TCAStub.build/*.o')"
+          spm off-run off test 2>&1 | tee "$check/off-test.log"
+          grep -F 'Test run with 0 tests in 0 suites passed' "$check/off-test.log"
+
+          spm on-run on package --traits TCA show-dependencies --format json | tr -d '[:space:]' > "$check/on-graph.json"
+          grep -F '"identity":"tcastub"' "$check/on-graph.json"
+          grep -F '"traits":["TCA"]' "$check/on-graph.json"
+          spm on-run on build --traits TCA --build-tests
+          test -n "$(find "$check/on-run/build" -name TCAStub.swiftmodule)"
+          test -n "$(find "$check/on-run/build" -name AdapterStub.swiftmodule)"
+          spm on-run on test --traits TCA 2>&1 | tee "$check/on-test.log"
+          grep -F 'Test traitEnablesAdapter() passed' "$check/on-test.log"
+          grep -F 'Test run with 1 test in 0 suites passed' "$check/on-test.log"
