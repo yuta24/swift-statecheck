@@ -12,7 +12,7 @@ Phase 1 (Core MVP). The API is 0.x and may change. The TCA adapter (Phase 2) and
 
 - Swift tools-version 6.2 or later, built in the Swift 6 language mode.
 - Toolchain verified so far: Swift 6.4.2 from Xcode 27.2.
-- Minimum OS versions (declared in `Package.swift`; not yet tested on macOS 14 hardware or on iOS 17): macOS 14, iOS 17, tvOS 17, watchOS 10, visionOS 1.
+- Minimum OS versions (declared in `Package.swift`): macOS 14, iOS 17, tvOS 17, watchOS 10, visionOS 1. Builds targeting macOS 14 and iOS 17 are verified, and the tests pass on an iOS 26.2 simulator with an iOS 17 deployment target; running on macOS 14 or iOS 17 themselves, and on tvOS, watchOS and visionOS, is not yet tested.
 - Linux: Core and Testing are included in CI on a best-effort basis.
 
 ## Installation
