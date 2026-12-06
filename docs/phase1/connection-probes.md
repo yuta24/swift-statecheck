@@ -93,7 +93,7 @@ case .startUntrackedWork:
 - テスト 6 では探索キャンセル後に Effect が終了し、`.isolated` と `.incomplete(cancelled)` が成立した。テスト 7 は終了を保留し、`tearDown` の所要時間が 3 回とも 2 秒以上で、`.notConfirmed` と `.incomplete(isolationNotConfirmed)` が成立した。`tearDown` の実測は順に 2.119269792 秒、2.129871708 秒、2.074418167 秒で、レビュー時の再実行では 2.045056541 秒だった。
 - I4 の plain `.run` では reducer が Effect を返した時点の追跡登録がない。Phase 2 は未対応や帰属不明の Effect を検出できる情報を reducer 側との協力契約で定め、`notQuiescent` への経路を検証する。購読解除が本体終了を意味しないこと、`AsyncStream` 中継が Action 順を変え得ることは Phase 0 の実測に残っている。[Phase 0 の TCA TaskLocal 調査](../phase0/tca-tasklocal.md)
 - この範囲は Core の公開 API で接続できた。同期境界の `probe.effectInFlight` は待ち直しのヒントになり、予算を使い切った場合は `observationBudgetExceeded` になる。
-- U2 の `send` からの `CancellationError` はこの経路で発生しなかった。判断は DESIGN §10.1 のとおり Phase 2 の開始前に残す。
+- この経路では `send` からの `CancellationError` は発生しなかった。U2 は決定済み (b)（2026-12-06）。`send` が `CancellationError` を投げた時点で `Task.isCancelled` が真なら、探索タスクのキャンセルとして扱う（DESIGN §3.4、§10.1）。
 
 ## PR-P3（Phase 3: Simulation の SPI）
 

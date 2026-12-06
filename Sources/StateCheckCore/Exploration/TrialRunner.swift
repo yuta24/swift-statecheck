@@ -347,7 +347,14 @@ private struct TrialExecution<System: TestSystem> {
         do {
             try await operation()
         } catch {
-            return systemError(error, phase: .send, stepIndex: index, during: .send(stepIndex: index))
+            let interruptedOperation = InterruptedOperation.send(stepIndex: index)
+            if step.kind == .action, error is CancellationError, Task.isCancelled {
+                // C2 stops before recording a step. Here the send was attempted, so it
+                // still counts in the trace and coverage, with the previous boundary
+                // as the last observation. Replay and shrinking read the cancelled stop.
+                return .interrupted(.cancelled, during: interruptedOperation)
+            }
+            return systemError(error, phase: .send, stepIndex: index, during: interruptedOperation)
         }
         return await observe(system)
     }

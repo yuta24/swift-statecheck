@@ -6,6 +6,8 @@
 /// Priority when several outcomes arrive at the same checkpoint (DESIGN.md §3.4):
 /// violation > systemError > notQuiescent > incomplete(isolationNotConfirmed)
 /// > incomplete(cancelled) > incomplete(explorationTimeLimit) > passed.
+/// If `TestSystem.send` throws `CancellationError` while the task is cancelled, the trial
+/// treats it as task cancellation, so the `incomplete(cancelled)` priority applies.
 public enum Verdict: Sendable, Hashable {
     /// All configured runs finished with every boundary observable and no violation.
     case passed

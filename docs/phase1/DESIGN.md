@@ -384,8 +384,8 @@ public func explore<System: TestSystem>(
 
 - **時計**: 実時間はすべて単調時計（`ContinuousClock`）で測る。テストでは内部の注入点から制御時計に差し替える（公開 API にはしない）。
 - **チェック点**: C1（`makeSystem` の前）、C2（各 `send` の前）、C3（各 `awaitBoundary` が戻った後、同期区間の前）、C4（縮小の各候補の前）。チェック点では、探索タスクのキャンセルと、探索・縮小の期限を調べる。`tearDown` はチェック点ではなく、キャンセル後も必ず呼んで待つ。
-- **協力的な上限**: 期限とキャンセルはチェック点でしか効かない。同期の `send` の途中や、`awaitBoundary` の中で予算を守らないアダプターは中断できない（§6.4）。観測予算は `awaitBoundary` の 1 回ではなく、同じ境界での再判定と待ち直しの合計に対して適用する。
-- **同時に起きたときの優先順位**（`Verdict` のドキュメントにも書く）: `violated` > `systemError` > `notQuiescent` > `incomplete(isolationNotConfirmed)` > `incomplete(cancelled)` > `incomplete(explorationTimeLimit)` > `passed`。違反が確定した後のキャンセルと期限切れは判定を変えず、縮小を `stoppedBy: cancelled` / `timeLimit` で打ち切って、その時点の最良の反例を返す。
+- **協力的な上限**: 探索器はチェック点で期限とキャンセルを調べ、`send` が `CancellationError` を投げた場合にもキャンセルを調べる。同期の `send` の途中や、`awaitBoundary` の中で予算を守らないアダプターは中断できない（§6.4）。観測予算は `awaitBoundary` の 1 回ではなく、同じ境界での再判定と待ち直しの合計に対して適用する。
+- **同時に起きたときの優先順位**（`Verdict` のドキュメントにも書く）: `violated` > `systemError` > `notQuiescent` > `incomplete(isolationNotConfirmed)` > `incomplete(cancelled)` > `incomplete(explorationTimeLimit)` > `passed`。例外として、`TestSystem.send` が `CancellationError` を投げ、その時点で `Task.isCancelled` が真なら、探索タスクのキャンセルとして扱い、`TrialEnd` の理由を `cancelled`、中断した操作を `send(stepIndex:)` とする。違反が確定した後のキャンセルと期限切れは判定を変えず、縮小を `stoppedBy: cancelled` / `timeLimit` で打ち切って、その時点の最良の反例を返す。
 - **`observerCancelled` と `incomplete(cancelled)`**: チェック点で探索タスク自体がキャンセルされていれば、アダプターが `observerCancelled` を返していても `incomplete(cancelled)` にする。`observerCancelled` は、探索タスクがキャンセルされていないのに、アダプター内部の観測がキャンセルされた場合だけに使う。
 - **実時間依存の伝播**: 結果の `isTimingDependent`（JSON では `timingDependent`）は、次のどれかが起きたら真にする。探索中の `observationBudgetExceeded`、縮小の候補が `observationBudgetExceeded` で棄却された（`ShrinkStatistics.timingDependentRejections > 0`）、`incomplete(explorationTimeLimit)`、縮小の `stoppedBy: timeLimit`。旧案では、縮小中の予算切れが最終結果に伝わっていなかった。
 - **同期システムの扱い**: `SynchronousTestSystem` で、探索と縮小に実時間の上限を設定しなければ、判定に実時間を一切使わない。実時間の上限を設定すると、同期システムでも結果が変わりうるので、上で述べた印を付ける。旧案の「同期システムでは判定を変えない」は、上限を設定しない場合に限って成り立つ。
@@ -782,6 +782,8 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 | `observedStepCount` | ステップの後の境界を観測できた数。初期境界は数えない |
 | `stopReason` | `completed`（すべて送り、すべて観測し、違反なし。0 手のトレースでは初期境界の観測も含む）/ `violation` / `notQuiescent` / `invalidTrace` / `systemError` / `cancelled` |
 
+§3.4 の規則で送信中にキャンセルが成立した場合も停止理由は `cancelled` となり、中断した送信は `sentStepCount` に数え、`observedStepCount` は直前に観測した境界の手数を示す。
+
 例: 縮小済みの 4 手に 1 手を足した 5 手のトレースが 4 手目で違反する場合（vertical-slice-review.md 5 のケース）、`inputStepCount = 5`、`sentStepCount = 4`、`observedStepCount = 4`、`stopReason = violation`。初期状態の違反は `sentStepCount = 0`、`observedStepCount = 0`、`stopReason = violation`。
 
 **期待値との一致。** 再現したとみなすのは、次のすべてを満たすときだけ。
@@ -1085,12 +1087,12 @@ PR-0 ─┬─ PR-1 ── PR-4 ───────┐      │        │
 
 ### 10.1 ユーザーの判断事項（改訂 2 で追加）
 
-改訂 2 は、公開 API（`Spikes/Phase1APISketch/` と `Sources/StateCheckCore` の公開シグネチャ）を変えずに提案 1〜6 を反映した。公開 API の変更を伴う次の点は、変更せずにここに挙げる。U1 は **決定済み**（2026-12-05。下表のとおり (a)）、U2 は **未決定**（Phase 2 の開始前に判断する）。
+改訂 2 は、公開 API（`Spikes/Phase1APISketch/` と `Sources/StateCheckCore` の公開シグネチャ）を変えずに提案 1〜6 を反映した。残った論点は下表のとおり決定した。U1 は (a)（2026-12-05）、U2 は (b)（2026-12-06）。
 
 | # | 事項 | 選択肢 | 推奨 |
 | --- | --- | --- | --- |
 | U1 | 縮小前の再現の確認（§4.2）で再現しなかったことを、公開の結果にどう示すか（**決定 2026-12-05: (a)**） | (a) **現状のまま**: `ShrinkStatistics.rejections` のキー `originalNotReproduced` / `originalChanged` と、`stoppedBy: fixpoint` で表す。公開 API の変更なし。利用者は文字列のキーを調べる必要があり、`stoppedBy` だけでは「縮小しなかった」ことが分からない。(b) `ShrinkStatistics.StopReason` に `originalNotReproduced` / `originalChanged` を足す。公開の `enum` へのケースの追加なので、利用者の網羅的な `switch` が壊れる（ライブラリ進化モードでないため）。JSON の `shrink.stoppedBy` の値も増える（読み手が値を列挙していれば、スキーマの版の扱いを決める必要がある）。(c) `ExplorationResult`（または `Counterexample`）に「再現性を確認できなかった」印（例: `isReproductionUnconfirmed: Bool`、JSON では任意フィールド）を足し、`isTimingDependent` と同じく §12 の比較から機械的に除外できるようにする。公開の struct へのプロパティの追加なので既存のコードは壊れない（初期化子は内部）が、公開 API とスキーマの追加になる | Phase 1 は **(a)**。Phase 1 の同期 fixture では再現しないことが起きない前提で、実データがない。Phase 2 の TCA アダプターで非決定性が実際に観測されたら、PR-6 の公開 API を固める前ではなく Phase 2 の開始時に (c) を検討する（推測: (b) より (c) のほうが既存の利用者への影響が小さい）。(b) か (c) を Phase 1 で選ぶなら、PR-6 のマージ前に決める（`Results.swift` と §5.2 のスキーマを PR-6・PR-8 で変えるため） |
-| U2 | 探索タスクのキャンセルで `send` が `CancellationError` を投げたとき（PR-6 レビュー軽微 2） | (a) 今のまま `systemError(phase: .send)`。§3.4 の優先順位（systemError > cancelled）どおり。(b) `error is CancellationError && Task.isCancelled` なら `incomplete(cancelled)` に写す。Phase 2 のアダプターがキャンセルを `send` の例外で伝えると、(a) では利用者にシステムの失敗に見える | 未決定。Phase 2（TCA アダプター）の開始前に決める。Phase 1 の fixture では起きない |
+| U2 | 探索タスクのキャンセルで `send` が `CancellationError` を投げたとき（PR-6 レビュー軽微 2） | (a) `systemError(phase: .send)`。(b) `error is CancellationError && Task.isCancelled` なら試行は `incomplete(cancelled)` | **決定済み (b)（2026-12-06）**。両方の条件を満たす送信エラーを探索タスクのキャンセルとして扱い、他の送信エラーは `systemError(phase: .send)` とする（§3.4、§5.4）。対象は Action ステップの `send` だけで、SPI のイベント適用（`applySimulationEvent`）のエラーは従来どおり `systemError`。`CancellationError` を別の型に包んだエラーも対象外。Phase 2 でアダプターが取り消しを実際にどう伝えるかを確かめ、必要なら再判断する（U2-review.md） |
 
 ---
 
