@@ -136,7 +136,7 @@ build_flags=("${probe_flags[@]}" --scratch-path "$PROBE_BUILD")
 | 入力の照合 | 一部 | `replayRejectsAMismatchedCompletion` で ID・入力それぞれの不一致を `probe.eventMismatch` と位置 1 で拒否 | 実データでの秘匿・正規化・ダイジェストと正式な理由コード |
 | 同時刻の待機の解除順 | 残った | fixture の候補は高々 1 件 | 複数待機の解除順と記録・再現 |
 | 途中の境界の扱い | 一部 | `explorationEnumeratesAndAppliesTypedCompletion` が保留での `.parkedOnControlledWaits` と完了後の `.quiescent` を観測 | 多重待機や子 Task を含む実 Task の停止の証明 |
-| Task 照合 API の可用性分離 | 確かめた | I2 の macOS 14/15 型検査と macOS 27.2.1 での実行。Core と Testing の配置先・最低 OS 宣言は基点と一致 | D1 の最低 OS 実機での実行は別途確認 |
+| Task 照合 API の可用性分離 | 確かめた | I2 の macOS 14/15 型検査と macOS 27.2.1 での実行。Core と Testing の配置先・最低 OS 宣言は基点と一致 | D1 の最低 OS 上での実行は未確認のまま受け入れた（DESIGN §10 D1、2026-12-06） |
 | 拒否した待機の協力契約 | 残った | fixture は整数の保留状態を使う | ゲートの遮断と一度だけの解放 |
 | Phase 3 固有の正式な観測不能コード | 残った | `probe.eventMismatch` は再生時の `invalidTrace` の実験用コード | 観測不能の理由コードと受け入れテスト |
 
@@ -200,4 +200,4 @@ SPI 再生の `sentStepCount` は `send` または `applySimulationEvent` を呼
 
 Phase 1 で v1 JSON に書き出すのは Action 専用のトレースに限る。`DocumentWriter` は現行実装を使い、イベントのステップを含むトレースを書き出した場合は v1 の読み手が `unknownStepKind` で拒否する。
 
-この fixture の通知列は保留から完了までの観測経路を示す。実 Task の停止、多重待機、仮想時間と同時刻解除、子 Task と長寿命 Effect、待機拒否の協力契約、照合材料の設計は §11.2 の対応箇所に残した。D1 の最低 OS 実機での実行も別途必要。
+この fixture の通知列は保留から完了までの観測経路を示す。実 Task の停止、多重待機、仮想時間と同時刻解除、子 Task と長寿命 Effect、待機拒否の協力契約、照合材料の設計は §11.2 の対応箇所に残した。D1 の最低 OS 上での実行は、DESIGN §10 D1 の受け入れ記録（2026-12-06）のとおり未確認のまま受け入れた。

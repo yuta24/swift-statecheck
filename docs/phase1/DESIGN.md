@@ -109,7 +109,7 @@ swift-statecheck-tca/             ← Phase 2。別リポジトリ／別パッ�
 | tools-version | 6.2 | Phase 0 のすべてのスパイクと同じ（package-traits.md「環境」） |
 | 言語モード | Swift 6（`swiftLanguageModes: [.v6]`） | CONCEPT §3-8 |
 | 検証済みツールチェーン | Xcode 27.2 の Swift 6.4.2（`xcrun swift`） | SUMMARY.md「環境」。swiftly の 6.3.3 は TCA の依存でクラッシュする |
-| 最低 OS（D1 = (b)） | **Core と Testing: macOS 14 / iOS 17 / tvOS 17 / watchOS 10 / visionOS 1。** Phase 3 の Simulation のうち、Task 照合（`UnsafeCurrentTask` の比較）を使う API だけに `@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)` を付ける | Task 照合は Simulation の厳密な境界に固有の要件（CONCEPT §9、quiescence.md）。スケッチを macOS 14 でビルドできた（§3.0。レビューでも確認）。macOS 14 の実機・iOS 17 での実行は未検証で、PR-0 の CI と PR-11 の前に確認する |
+| 最低 OS（D1 = (b)） | **Core と Testing: macOS 14 / iOS 17 / tvOS 17 / watchOS 10 / visionOS 1。** Phase 3 の Simulation のうち、Task 照合（`UnsafeCurrentTask` の比較）を使う API だけに `@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)` を付ける | Task 照合は Simulation の厳密な境界に固有の要件（CONCEPT §9、quiescence.md）。スケッチを macOS 14 でビルドできた（§3.0。レビューでも確認）。macOS 14 の実機・iOS 17 での実行は未検証。確認の範囲は §10 D1 の受け入れ記録（2026-12-06）に従う |
 | Linux | Core と Testing のビルドとテストを CI に入れる（ベストエフォート。D10） | Phase 0 では未検証（SUMMARY.md「未検証事項」）。Foundation は `JSONEncoder` / `JSONDecoder` のためだけに使い、`FoundationEssentials` があればそちらを使う |
 
 ### 2.3 スケッチで確かめたこと

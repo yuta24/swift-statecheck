@@ -210,3 +210,72 @@ known issues 6 件は、呼出元位置 1、期待した違反との不一致 2�
 GitHub Actions の実行については依頼文の「CI は緑」を受領済み。独立照会では `gh run list --commit 351386b` が API に接続できず、GitHub コネクターによる同 SHA の push・手動・schedule の照会はいずれも HTTP 404。監査では workflow の設定と macOS のローカル実測を確認し、リモートの CI と夜間 Stability の実行履歴、Linux と最低 OS の実機については証跡を取得できていない。
 
 一時ログは `/private/tmp/swift-statecheck-x13-{build,test}-final.log`、指定引数での失敗ログ `/private/tmp/swift-statecheck-x13-build.log` と `/private/tmp/swift-statecheck-x13-test-exact.log`、 `/private/tmp/statecheck-x13-checks.kPoBkq/`、`/private/tmp/statecheck-x13-tsan.ACtuAK/`、`/private/tmp/statecheck-x13-native.xrQhR0/`。
+
+## 再監査（HEAD 8756538）
+
+### 結論
+
+**はい。Phase 1 は完了としてよい。** PR-P2・PR-P3 が先行実証の要件を満たし、0 手再生と長い選択列の報告を修正した。D1 と Linux Core ジョブは記録された制限の範囲で受け入れ済み。
+通常の公開 API と Action 専用 v1 ワイヤの互換性を確認し、ルート全テストと PR-P2 のテストは合格した。商標確認は公開前、U2 は Phase 2 開始前に残る。
+
+### 前回の未達・一部・残件の照合
+
+根拠の行番号は `8756538` を指す。前回基点からの 6 コミットを照合した。監査対応は `d0c4ba4`、プローブのカードは `63ca61a`、実装は `65fa833`・`3bfaf61`、D1 の受け入れは `ffc9316`、著作権者の決定は `8756538`。カードの修正確認と実装レビューを照合し、PR-P2 の取消後の隔離確認と PR-P3 の C2 → 照合 → ステップの追加の順序を現行テストで確認した。 `docs/phase1/cards/P2-P3-cards-review.md:130–199`、`docs/phase1/PR-P2-review.md:48–56`、`docs/phase1/PR-P3-review.md:65–74`。
+
+| 項目 | 前回の状態 | 今の状態 | 根拠 |
+| --- | --- | --- | --- |
+| §1.3 探索予算切れ・ハング | 一部 | Phase 1 の範囲を満たす。観測予算切れと探索期限を報告する。同期 reducer の無限ループは MainActor を占有するため中断できないという設計上の制限が残る。 | DESIGN §1.3・§6.4（`docs/phase1/DESIGN.md:62,863`）、`README.md:244`、`Tests/StateCheckCoreTests/PR6BoundaryTests.swift:6–37,348–370` の `observationBudgetStopsWithoutReadingSlowState` と `stopsAtC1BeforeCreatingASystem`。 |
+| §1.3 Plain Swift / TCA が同じ Core API | 一部 | 先行実証を満たす。Plain Swift の例と TCA 1.26.2 の Store が `TestSystem` を介して同じ Core の `explore` を使う。TCA アダプター本体は Phase 2。 | `65fa833`、`Tests/AcceptanceTests/ExampleTests.swift:13–52`、`Spikes/Phase2StoreProbe/Tests/Phase2StoreProbeTests/StoreProbeTests.swift:9–49,81–91` の `effectFreeActionExercisesCore`・`effectResponseIsObservedButNeverGenerated`・`effectResponseBugIsFound`、`docs/phase1/DESIGN.md:63,1101–1107`。 |
+| §1.3 内部応答 Action を持つ TCA Feature | 一部 | プローブで実証済み。外部送信は 3 試行とも `.startWork` だけで、応答後は `pending == 0`、`completed == 1`、仕様を通過する。任意の Feature への適用は Phase 2。 | `65fa833`、`Spikes/Phase2StoreProbe/Tests/Phase2StoreProbeTests/StoreProbeTests.swift:26–49` の `effectResponseIsObservedButNeverGenerated`、`docs/phase1/connection-probes.md:66`、`docs/phase1/DESIGN.md:67,1105`。 |
+| §1.3 制御外の非同期待機 | 一部 | Phase 1 の範囲を満たす。Core と PR-P2 の追跡対象では予算切れを報告する。PR-P2 の I4 では追跡外の稼働中 Effect を見落とした。未対応 Effect の検出は Phase 2、待機の帰属と固有の観測不能理由は Phase 3。 | `Tests/StateCheckCoreTests/PR6BoundaryTests.swift:6–37`、`Spikes/Phase2StoreProbe/Tests/Phase2StoreProbeTests/StoreProbeTests.swift:93–133` の `blockedEffectIsNotQuiescentAndIsCancelled`、`docs/phase1/connection-probes.md:64,77,91–96`（I4 は保存記録）、`docs/phase1/DESIGN.md:69,849,1103,1118`。 |
+| §1.3 実装変更後の再生 | 一部 | Phase 1 の Action 名・ペイロードの検査を満たす。PR-P3 では固定 ID と入力の不一致も拒否した。実データでの入力の秘匿・正規化・照合は Phase 3。 | `Tests/StateCheckCoreTests/TraceTests.swift:191–228` の `firstFailingStepWinsAndNothingIsSent`・`unknownNameAndUndecodablePayload`、`Tests/StateCheckSimulationProbeTests/SimulationProbeTests.swift:72–93` の `replayRejectsAMismatchedCompletion`、`3bfaf61`、`docs/phase1/DESIGN.md:72,1113`。 |
+| §8.2 T12・§1.1 S7・§9.2 PR-8 の再生、残件 2 | 一部。初期境界の観測前に止まる 0 手の再生が `.completed` になった | 満たす。該当例の判定は `incomplete(isolationNotConfirmed)`、停止理由は `.cancelled`。初期境界まで観測して終えた 0 手再生なら、隔離未確認でも停止理由は `.completed`。 | `d0c4ba4`、`Sources/StateCheckCore/Replay/ReplayRunner.swift:14–35`、`Tests/StateCheckCoreTests/TraceTests.swift:297–322` の `cancellationBeforeInitialObservationOfEmptyTraceIsCancelled`、観測済みの対照実測は `docs/phase1/phase1-audit-fixes-review.md:33,60`。 |
+| §1.1 S8 スキーマ v1 | 一部。再生結果の文書化入口がなかった | 満たす。DESIGN 改訂 3 で結果 JSON の範囲を探索結果と定義した。保存した探索結果に `trace` があれば再生できる。 | `d0c4ba4`、`docs/phase1/DESIGN.md:609–619,678–685,761`、`Sources/StateCheckCore/Output/Documents.swift:254–295`、`Sources/StateCheckCore/Replay/Replay.swift:49–78`、`Tests/StateCheckCoreTests/TraceWireTests.swift:115–130,237–244`。 |
+| §1.1 S12・§9.2 PR-P2/PR-P3、残件 1 | S12 は一部、プローブ 2 件は未達 | 満たす。両プローブが入り、接続条件ごとの確認結果と申し送りを共有文書に記録した。 | `65fa833`・`3bfaf61`、`docs/phase1/DESIGN.md:31,1037–1038`、`docs/phase1/connection-probes.md:58–68,130–141`。 |
+| §11.1 PR-P2 の先行実証 | 未達 | 満たす。別パッケージで Effect なしの Action と協力的な単一の `.run` を探索し、境界と取消後の隔離を確認した。Effect の対応範囲と外部の Core 専用利用側での検証は Phase 2。 | `65fa833`、`Spikes/Phase2StoreProbe/Package.swift:8–20`、`Spikes/Phase2StoreProbe/Sources/Phase2StoreProbe/StoreSystem.swift:36–74`、`Spikes/Phase2StoreProbe/Tests/Phase2StoreProbeTests/StoreProbeTests.swift:9–193`（8 件合格）、`docs/phase1/connection-probes.md:58–68,91–96`。 |
+| §11.2 PR-P3 の足場と先行実証 | 一部 | 満たす。非 product の別ターゲットから候補 SPI を使い、型付き完了イベントの列挙・適用・再生と保留から完了までの境界を実証した。可用性の分離も確認済み。実 Task の停止の証明と複数待機、正式な公開 API と理由コードは Phase 3。 | `3bfaf61`、`Package.swift:13–27`、`Sources/StateCheckCore/Simulation/SimulationProbeSPI.swift:1–78`、`Sources/StateCheckSimulationProbe/SimulationProbe.swift:30–56`、`Tests/StateCheckSimulationProbeTests/SimulationProbeTests.swift:28–59,76–117,181–192`、`docs/phase1/connection-probes.md:130–160,197–203`。 |
+| §8.3 Linux CI・§10 D10、残件 4 | 一部。Core テストのビルドが統合側に依存しうる | 制限を受け入れ済み。Core 単体のビルドと Core テストだけの実行は設定されている。現構成のテストビルドには統合側も含まれる。macOS の native ビルドで再現。Linux 上のビルド失敗の波及は未実測で、可能性は推測。 | `d0c4ba4`、`docs/phase1/DESIGN.md:976–981,1082`（2026-12-06 の決定）、`.github/workflows/ci.yml:43–75`、下記の native 検証。 |
+| §10 D1 最低 OS | 一部。下限での実行と Task 照合の可用性分離を未確認 | ユーザー決定の範囲で受け入れ済み。iOS 17.0 配置先のテストが iOS 26.2 で合格した記録を確認。macOS 14 配置先のビルドと Task 照合だけの可用性分離も確認。iOS 17 と macOS 14 上での実行は未確認。 | `ffc9316`、`docs/phase1/DESIGN.md:1073`、`Package.swift:6–12`、`Sources/StateCheckSimulationProbe/TaskIdentity.swift:1–16`、下記の D1 証跡。 |
+| §10 D4 公開 API | 一部。PR-P3 の候補 API との両立が未実証 | 満たす。Core・Testing の通常の公開 API は差分 0、候補 9 パスは SPI グラフで確認した。 | `3bfaf61`、`docs/phase1/DESIGN.md:1076`、`docs/phase1/cards/PR-P3.md:368–453`、下記の再抽出。 |
+| 残件 3　257 個以上で添付がないときの案内 | 添付がなくても添付へ誘導 | 解消。添付ありは添付へ案内し、codec 未指定は codec を案内する。符号化失敗時は選択列の省略理由と添付失敗を報告する。 | `d0c4ba4`、`Sources/StateCheckTesting/IssueText.swift:29–37,107–129`、`Tests/StateCheckTestingTests/IssueTextTests.swift:108–145` の `limitIs256Values` と符号化失敗の検査、`docs/phase1/DESIGN.md:906`。 |
+
+### 前回の文書と実装の食い違い
+
+| 項目 | 前回の状態 | 今の状態 | 根拠 |
+| --- | --- | --- | --- |
+| 再生の停止理由 | 0 手取消の実装と §5.4・カードの説明が不一致 | 解消。初期境界の観測前後で停止理由を分け、`tearDown` の隔離未確認で判定を書き換えるのは `passed` / `incomplete` の場合と記載した。 | `d0c4ba4`、`docs/phase1/DESIGN.md:764–766,778–783`、`docs/phase1/cards/PR-8b.md:134,331`、`Sources/StateCheckCore/Replay/ReplayRunner.swift:18–35`。 |
+| 再生結果の JSON | §5.1 が再生結果全体の文書化を含めていた | 解消。探索結果の文書化と、保存した探索結果の `trace` の再生を説明する。§5.2 から `replay` フィールドの例も削除した。 | `d0c4ba4`、`docs/phase1/DESIGN.md:613,678–685`、`Sources/StateCheckCore/Output/Documents.swift:20–32,254–295`。 |
+| 生成失敗と再生の予算 | issue の例外、添付、予算、エラー説明文が不足 | 反映済み。生成失敗時の添付は `trace` を省き、出力方針が許せば確定済みの選択値だけを含む。README は同じ観測予算を渡すことと再生結果の説明文が `nil` になることを明記した。「通常 `.passed`」は、再生時の観測・評価・隔離も正常に終わる場合の説明として読む。隔離未確認の実測例は修正レビューに残る。 | `d0c4ba4`、`README.md:183–193`、`docs/phase1/DESIGN.md:908`、`docs/phase1/phase1-audit-fixes-review.md:61`。 |
+| README の導入例と factory | 同梱ターゲットの前提と再利用の検出範囲が不明確 | 解消。同梱の `CartExample` を利用者自身の型に置き換えることと、同じ探索内で同一インスタンスを再度取得したときの停止を明記した。 | `d0c4ba4`、`README.md:41,240`、`Package.swift:13–24`、`Tests/AcceptanceTests/ExampleTests.swift:84–98` の `readmeMatchesSource`。 |
+| README のワイヤ表現 | 整数精度と文字列 ID の案内がなかった | 解消。他言語の読み手では 2^53 を超える整数の精度を失う場合があるため、移植性が必要な ID を文字列にするよう記載した。 | `d0c4ba4`、`README.md:193`、`docs/phase1/DESIGN.md:728–729`。 |
+| PR-8b カード | 文書全体の先行復号、Action 欠落時のコード、決定性プローブの件数が旧記述のまま | 改訂注記で現行を明記。必要メンバーと `metadata` の先読み、Action ステップの値欠落は `malformedDocument`、決定性プローブは 3 文書。 | `d0c4ba4`、`docs/phase1/cards/PR-8b.md:159,182,209,269`、`Sources/StateCheckCore/Replay/Replay.swift:35–41`、`Sources/DeterminismProbe/main.swift:7–34`。 |
+| PR-10 の除外測定 | 採否時の 4 通りと現行の 2 通りを混同しうる | 解消。カードと baseline に測定時点が明記され、現行の `default` と `withoutP5` は測定コードと一致する。 | `d0c4ba4`、`docs/phase1/cards/PR-10.md:167`、`docs/phase1/baseline.md:19–25,121–132,153–175`、`Tests/AcceptanceTests/ShrinkQualityMeasurements.swift:14–29`。 |
+| DESIGN §4.7 の削除手順 | 第 3 手を消した後の配送手番が誤っていた | 解消。縮んだ列の第 3 手で #1、第 4 手で #2 を配送する。T21 も合格。 | `d0c4ba4`、`docs/phase1/DESIGN.md:589–595`、`Tests/StateCheckCoreTests/PR7ShrinkTests.swift:123–139` の `seedNineShrinksByDeletingAndAdjusting`。 |
+| DESIGN §10.1 の見出し | 「未決定」に決定済みの U1 も含まれていた | 解消。「ユーザーの判断事項」に改め、U1 決定済みと U2 未決定を明記した。 | `d0c4ba4`、`docs/phase1/DESIGN.md:1086–1093`。 |
+
+### 検証の結果
+
+実測環境は arm64、macOS 27.2.1、Xcode 27.2、Apple Swift 6.4.2。SwiftPM は前回と同じく `--disable-sandbox` と一時領域のキャッシュ・設定・セキュリティパスを使用した。
+
+| 検証 | 結果 |
+| --- | --- |
+| 指定の `--scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-x27` で `xcrun swift build --build-tests`・`xcrun swift test` | 両方終了 0、警告 0。Swift Testing **289 件**（Core 240、Testing 25、Acceptance 14、PR-P3 10）、測定用 skip 5、意図的な known issues 6、予期しない失敗 0。T11 は 6 ケースとも検出 200/200、最短到達は `syncSearch.ordinal.A` の 82/200 を除き 200/200。82/200 は D12 のユーザー決定で維持する下限と一致する（`docs/phase1/DESIGN.md:1084`、`docs/phase1/baseline.md:162–173`）。 |
+| `xcrun swift test --package-path Spikes/Phase2StoreProbe` | 初回は空のキャッシュから依存を取得できず、テスト開始前に終了 1。既存の `build-p2` の依存チェックアウトとビルド済みマクロ支援ファイルを別の一時スクラッチにコピーし、ロックファイル固定・更新なしでビルドとテストを再実行した。終了 0、8 件合格、予期しない失敗 0。再試行で `--skip-update` の非推奨警告が 1 件。 |
+| 通常の公開 API（`351386b` と `8756538`） | `git archive` の比較元と現行ツリーから `swift package dump-symbol-graph --minimum-access-level public` で再抽出し、PR-P3 カード §6.2 のスクリプトで比較した。文書コメントとソース位置を除き差分 **0**。Core は 663 シンボル・985 関係、Testing は拡張グラフを含め 10 シンボル・11 関係。直接抽出の SPI 陽性対照で候補 9 パスを確認。ルートの公開 product、最低 OS 宣言、外部依存 0 を確認した（`Package.swift:6–27`）。 |
+| v1 ワイヤと決定性 | `docs/schemas/` と出力実装に差分 0。 `traceDocumentGoldenBytes`・`choiceSequenceGoldenBytes`・`resultDocumentGoldenRoundTrip` が合格。 `DeterminismProbe` の現行 2 プロセスと `351386b` の出力は `cmp` で一致（3 行、7,059 バイト）。 `actionOnlyReplayStillRejectsAnEvent` は位置 1 の `unknownStepKind` と factory 未呼び出しを確認した。イベント付き SPI トレースはメモリ内検証用で、v1 の保存対象は Action 専用（`docs/phase1/connection-probes.md:197–203`）。 |
+| CI の設定と Linux Core ジョブの制限 | `351386b..8756538` で workflow に差分 0。macOS と Linux 統合の全テストに PR-P3 が加わる構成で、PR-P2 は別パッケージ。macOS の夜間・手動 Stability は既定並列 10 回と TSan 3 回を維持（`.github/workflows/ci.yml:15–75`、`.github/workflows/stability.yml:6–9,18–73`）。ローカルの macOS native 指定で Core 単体ビルドと Core 240 件が合格し、後者のビルドに Testing・Acceptance・PR-P3 テストが含まれた。GitHub Actions の実行履歴、Linux での実行、夜間 Stability の再実行は今回未確認。 |
+
+**D1 の証跡。** 指定 UUID と scratchpad 内の新規 `-derivedDataPath` で `xcodebuild test -scheme swift-statecheck-Package` を試行した。CoreSimulatorService の接続とログ書き込みが拒否され、最終的に Xcode はパッケージを認識できず終了コード 66 で停止した。今回のシミュレータ再実行はできなかった。
+
+既存の `dd-ios/Logs/Test/*.xcresult` を `xcresulttool get object --legacy` で読み、テスト成功、指定 UUID の iPhone 17 Pro シミュレータ、実行 OS **iOS 26.2 (23C54)** を確認した。保存済み `logs/ios-sim-test.log` の Swift Testing 集計は Core 238、Testing 25、Acceptance 14、PR-P3 10 件で、`** TEST SUCCEEDED **` と一致する。Core の差 2 件は macOS 限定の `CoreDependencyTests`。 `vtool -show-build` では 4 つのテストバイナリが `IOSSIMULATOR / minos 17.0`、実機向け Core・Testing が `IOS / minos 17.0` で、保存済みの両実機向けビルドログも成功し `warning:` は 0 行だった。今回の Core、Testing、PR-P3 テストの macOS バイナリは `minos 14.0`。Task 照合関数は注釈を外すと macOS 14 配置先で非同期 `withUnsafeCurrentTask` の可用性診断が出て、macOS 15 配置先および注釈付きの macOS 14 配置先では型検査が通った。ホスト上の `taskIdentityMatchesInAnAsyncTask` も合格した。以上は DESIGN §10 D1 の受け入れ記録と一致する。最低 OS そのものの実行は iOS 17・macOS 14 とも未確認であり、tvOS・watchOS・visionOS は未検証。
+
+一時ログは `/private/tmp/statecheck-x27-core.sY37XS/`、`/private/tmp/statecheck-x27-spike.jAGVgJ/`、`/private/tmp/statecheck-x27-api.TNA0H0/`、`/private/tmp/statecheck-x27-native.Tysz0X/`、指定 scratchpad 内の `ios-x27.fZBIgM/`。D1 の既存証跡は同じ scratchpad の `logs/ios-sim-test.log`、`logs/ios-device-StateCheck{Core,Testing}.log`、`dd-ios/`、`dd-ios-device/`。
+
+### 残る事項
+
+| 時期 | 残る事項 | Phase 1 の完了への影響 |
+| --- | --- | --- |
+| 公開前 | 米国商標 `STATECHECK` 第 9 類の指定商品・役務を USPTO TSDR または専門家で確認する。確認前は公開を保留する。著作権者は `yuta24` に決まり、`NOTICE` に記載済み。 | Phase 1 の完了は可。公開は確認待ち（`docs/phase1/naming.md:110–118`、`NOTICE:2`、`8756538`）。 |
+| Phase 2 開始前 | U2 を判断する。現行は `send` の `CancellationError` を `systemError(phase: .send)` とする。PR-P2 の取消試験はこの例外経路を通らない。 | Phase 1 の完了は可。判断時期は DESIGN に明記済み（`docs/phase1/DESIGN.md:1093`、`docs/phase1/connection-probes.md:96`）。 |
+| Phase 2・3 の実装時 | 追跡外・長寿命 Effect と外部 Core 専用利用側の検証、実データのイベント照合、複数待機の順序、協力契約と正式な理由コード。 | 接続プローブの成果に基づく申し送り（`docs/phase1/DESIGN.md:1099–1118`、`docs/phase1/connection-probes.md:58–68,130–141`）。 |
+| 受け入れ済みの検証範囲 | D1 の最低 OS 上での実行、Linux Core テストのビルド分離。DESIGN §2.2 と接続プローブに残る旧来の D1 確認予定には、後から記録された §10 D1 のユーザー決定を適用する。 | Phase 1 の完了は可（`docs/phase1/DESIGN.md:112,980,1073`、`docs/phase1/connection-probes.md:139,203`）。 |
