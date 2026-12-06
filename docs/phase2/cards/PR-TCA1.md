@@ -7,7 +7,7 @@
 
 ## 1. 目的と範囲
 
-試行ごとの通常の TCA `Store` を `TestSystem` として使い、`StoreEffect` が生成する有限の `.run` を本体の終了まで追跡する。同期の `.none` と内部 Action を送る `.send`、配送停止、試行専用 Dependency の切断、隔離の確認までを契約として定める。PR-TCA1a で T14、T11、両版の isolation を記録し、U2.5 (b) の必要性を再評価する。PR-TCA1b で公開 API と受け入れを揃える。境界は U2.6 (a)、対応 Effect は U2.2 (a) に従う。
+試行ごとの通常の TCA `Store` を `TestSystem` として使い、`StoreEffect` が生成する有限の `.run` を本体の終了まで追跡する。同期の `.none` と内部 Action を送る `.send`、配送停止、試行専用 Dependency の切断、隔離の確認までを契約として定める。PR-TCA1a で T14、T11、両版の isolation を記録し、U2.5 (b) の必要性を再評価する。PR-TCA1b で内部の生成・配送・観測を実装し、PR-TCA1c で終了・隔離と公開 API の受け入れを揃える。境界は U2.6 (a)、対応 Effect は U2.2 (a) に従う。
 
 | 後続 | 担当範囲 |
 | --- | --- |
@@ -17,23 +17,23 @@
 
 ## 2. 所有ファイル
 
-PR-TCA1a は新規の `StoreRuntimeIssueTests.swift`、T11 の独立スパイク、このカードの T14・T11・isolation の結果を担当する。ルートの `Package.swift` は基点の内容を使う。PR-TCA1b は下表の残りと T01、T04–T08 の結果を担当する。
+PR-TCA1a は新規の `StoreRuntimeIssueTests.swift`、T11 の独立スパイク、このカードの T14・T11・isolation の結果を担当する。ルートの `Package.swift` は基点の内容を使う。§5.2 の分割に従い、PR-TCA1b は内部の生成・配送・観測と T04–T07 を担当し、既存の T01 を再検証する。PR-TCA1c は `TestSystem` 適合、終了・隔離、T08、公開 API と型付き T01 への移行を担当する。
 
 | ファイル | 変更 |
 | --- | --- |
 | `Package.swift` | 既存。1a は基点 `bd53cd2` とバイト一致。`import ComposableArchitecture` 経由で T14 の reporter API を使う（§3.1）。 |
-| `Sources/StateCheckTCA/StateCheckTCA.swift` | 既存。仮の `SynchronousStoreSystem` を削除し、下記の `StoreSystem.swift` に置き換える。 |
-| `Sources/StateCheckTCA/StoreSystem.swift` | 新規。公開 `StoreSystem`、`StoreSystemError`、`NonExternalActionError`。Store、入力述語、同期の reducer 橋渡し、StoreTask、境界と終了の実装。 |
-| `Sources/StateCheckTCA/StoreEffect.swift` | 新規。公開 `StoreEffect`、理由と制限付き送信口、製品用 `asEffect()`、試行への内部変換。 |
-| `Sources/StateCheckTCA/EffectTracker.swift` | 新規。試行状態、個別 ID、配送ゲート、診断、期限・取消・変更通知の待機。公開するメンバーを 1b で確定し、登録・変更・閉鎖の操作はアダプター内部に置く。 |
-| `Sources/StateCheckTCA/StoreDependencyScope.swift` | 新規。公開の試行専用 Dependency ラッパー、ゲート閉鎖エラー、隔離根拠の内部集約。 |
-| `Tests/StateCheckTCATests/StoreSmokeTests.swift` | 既存。構造体名 `StoreSmokeTests` を維持する。CI は `StateCheckTCATests.StoreSmokeTests` と `Suite StoreSmokeTests passed` を検出する。通常の `import StateCheckTCA` で公開 API を使い、既存の `SmokeFixture.swift` を再利用して T01 を再実行する。 |
-| `Tests/StateCheckTCATests/StoreEffectFixture.swift` | 新規。T04–T08 用の `@ObservableState`、Action、ネイティブ Store の対照、試行専用の依存キーとゲート。マクロのあるファイルに `StateCheckCore` を import しない。 |
-| `Tests/StateCheckTCATests/StoreEffectTests.swift` | 新規。T04–T07、型付き契約と観測結果の検査。T06 の時計注入だけ内部入口を使う。 |
-| `Tests/StateCheckTCATests/StoreIsolationTests.swift` | 新規。T08、起動前後の取消と依存隔離の検査。 |
-| `Tests/StateCheckTCATests/StoreRuntimeIssueTests.swift` | 新規。T14。`import ComposableArchitecture` 経由で `withIssueReporters`／`IssueReporter`／`IssueSeverity` を使う。ファイル内 private の `ProbeAction`・`EffectProbe`・`RecordingReporter` で構成し、`StateCheckTCA` への依存を持たない。 |
+| `Sources/StateCheckTCA/StateCheckTCA.swift` | 既存。1c で仮の `SynchronousStoreSystem` を削除し、下記の `StoreSystem.swift` に置き換える。 |
+| `Sources/StateCheckTCA/StoreSystem.swift` | 1b で内部の `StoreSystem`、`StoreSystemError`、`NonExternalActionError` を追加し、Store、入力述語、同期の reducer 橋渡し、StoreTask、境界を実装する。1c で `TestSystem` に適合し、終了・隔離と公開 API を揃える。 |
+| `Sources/StateCheckTCA/StoreEffect.swift` | 1b で内部の `StoreEffect`、理由と制限付き送信口、製品用 `asEffect()`、試行への内部変換を実装する。公開は 1c。 |
+| `Sources/StateCheckTCA/EffectTracker.swift` | 1b で試行状態、個別 ID、配送ゲート、診断、期限・取消・変更通知の待機を内部実装する。1c で終了の追跡と公開メンバーを揃える。登録・変更・閉鎖の操作はアダプター内部に置く。 |
+| `Sources/StateCheckTCA/StoreDependencyScope.swift` | 1c で公開の試行専用 Dependency ラッパー、ゲート閉鎖エラー、隔離根拠の内部集約を追加する。 |
+| `Tests/StateCheckTCATests/StoreSmokeTests.swift` | 既存の T01 を 1b で再検証する。1c で通常の `import StateCheckTCA` と型付き公開 API に移行し、既存の `SmokeFixture.swift` を再利用する。CI が検出する `StateCheckTCATests.StoreSmokeTests` と `Suite StoreSmokeTests passed` は維持する。 |
+| `Tests/StateCheckTCATests/StoreEffectFixture.swift` | 1b で T04–T07 用の `@ObservableState`、Action、ネイティブ Store の対照、ゲートを追加する。T08 用の試行専用依存キーは 1c。マクロのあるファイルに `StateCheckCore` を import しない。 |
+| `Tests/StateCheckTCATests/StoreEffectTests.swift` | 1b で T04–T07 の型付き契約と観測結果を内部 API で検査する。追跡器の計測点と T06 の時計注入には内部入口を使う。 |
+| `Tests/StateCheckTCATests/StoreIsolationTests.swift` | 1c で T08、起動前後の取消と依存隔離の検査を追加する。 |
+| `Tests/StateCheckTCATests/StoreRuntimeIssueTests.swift` | 1a で T14 を追加する。`import ComposableArchitecture` 経由で `withIssueReporters`／`IssueReporter`／`IssueSeverity` を使う。ファイル内 private の `ProbeAction`・`EffectProbe`・`RecordingReporter` で構成し、`StateCheckTCA` への依存を持たない。 |
 
-ルートパッケージに追加する Swift ファイルは import を含めて `#if TCA` で囲う。T11 の固定ソース、差分、lockfile は独立スパイクに置き、再現手順と結果を §5.2 に記録する。計測用のスクリプトとログは一時領域に保存する。Core、Testing、v1 ワイヤ、既存 CI、ルートの README、設計書、既存スパイクは所有範囲外。Core の API・挙動・テストの変更が必要になったら、§5 の停止条件に従う。 [PR-TCA0 のカードレビュー](PR-TCA0-review.md)・[PR-P2 の実測](../../phase1/connection-probes.md#pr-p2phase-2-tca-store)
+ルートパッケージに追加する Swift ファイルは import を含めて `#if TCA` で囲う。T11 の固定ソース、差分、lockfile は独立スパイクに置き、再現手順と結果を §5.2 に記録する。計測用のスクリプトとログは一時領域に保存する。1b の設計書の更新範囲は DESIGN §3.1–3.2。Core、Testing、v1 ワイヤ、既存 CI、ルートの README、既存スパイクは所有範囲外。Core の API・挙動・テストの変更が必要になったら、§5 の停止条件に従う。 [PR-TCA0 のカードレビュー](PR-TCA0-review.md)・[PR-P2 の実測](../../phase1/connection-probes.md#pr-p2phase-2-tca-store)
 
 ## 3. PR-TCA1a — T14・T11・isolation の先行確認
 
@@ -77,14 +77,14 @@ Reduce { state, action in
 
 **DESIGN との差。** 2026-12-06 の決定 1 により、DESIGN §3.1–3.2 の `reduce: @MainActor` と、MainActor 上で変換するという記述は、本カード §3.3 の形で置き換える。DESIGN の改訂は PR-TCA1b のコミットと同時に行う。
 
-## 4. PR-TCA1b — 公開 API、境界・配送・隔離
+## 4. PR-TCA1b・1c — 境界・配送、終了・隔離と公開 API
 
-1a の記録を踏まえ、`StoreSystem`、`StoreEffect`、`StoreDependencyScope`、`EffectTracker` を公開型に含める。各型の公開メンバーと T04–T08 の受け入れを 1b で確定する。追跡器の登録・配送ゲート・時計の注入口は内部に置く。現時点のレビュー見積もりは 4 ソースと 3 新規テストファイル、既存 2 ファイルの変更、T04–T08 の 5 群と T01 の再実行。着手前に差分行数とレビュー時間を見積もり、M を超える場合は 1b を内部の生成・配送・観測と T04–T07 に絞り、1c で終了・隔離と T08 を揃えて公開する。公開時に境界と隔離の受け入れを同時に満たす。
+1a の記録を踏まえ、`StoreSystem`、`StoreEffect`、`StoreDependencyScope`、`EffectTracker` を公開型の候補とする。追跡器の登録・配送ゲート・時計の注入口は内部に置く。着手前の差分行数とレビュー時間の見積もりが M を超えたため、1b は内部の生成・配送・観測と T04–T07 を担当する（§5.2）。1c で終了・隔離と T08 を揃え、境界と隔離の受け入れを同時に満たして公開する。
 
 ### 4.1 公開 API の案と再利用
 
 
-主要なシグネチャの案を示す。実 TCA 両版での 1a のコンパイルと T11 を踏まえて 1b で確定し、差分は §5.2 に記録する。
+主要なシグネチャの案を示す。実 TCA 両版での 1a のコンパイルと T11 を踏まえて 1c で確定し、差分は §5.2 に記録する。
 
 ```swift
 @MainActor
@@ -234,10 +234,21 @@ X49 のコマンド、ログ、版別の全 pin は `/private/tmp/claude-501/s/7
 | 1a | T14 通常の Store の runtime issue | 4 構成すべてで strict グラフが成立。Swift 6.4.2 の両版で T14 が合格。Swift 6.2.3 の通常のテストは基点でも再現した SimulationProbe の診断で終了 1。Swift 6.2.3 は同じ pin と TCA テストソースを保持し、manifest から無関係なターゲットを除いた一時コピーで両版の strict T14 が合格（X49）。全合格セルで正常経路 0 件、reporter の陽性対照 1 件。 |
 | 1a | T11 移行差分と U2.5 再評価 | 両版でバグ版・ガード版の有限検索と親子 1 組の `Scope` を移行できた。製品の `cancelInFlight` は従来の取消を維持し、試行は `.unsupportedEffect` を記録。調べた 3 形（有限検索・`cancelInFlight`・親子 1 組の `Scope`）を移行する範囲では、初回の契約に U2.5 (b) を加える根拠は生じなかった。`ifLet`／`forEach`／`.merge`／明示的な `.cancel(id:)` と、既存合成を無改修で透過追跡する要件は未検証（下表）。 |
 | 1a | T11 の製品と試行の isolation ビルド | 両版で macOS 14 と iOS 17 Simulator 向けの試作をビルド。macOS 27.2.1 上で両版の試作を実行。非隔離の共有遷移と `asEffect()`、`@MainActor @Sendable` の本体、試行側の `assumeIsolated` の橋が成立。 |
-| 1b | 公開 API と T01、T04–T07（未実施） | §4.1 の採用形と差分、Swift 6 の型診断、生成・配送順序、失敗境界の時間と `detail`、Phase 3 に渡す計測点。 |
-| 1b | T05 手元のコンパイル正例・負例（未実施） | §6.2 の固定ソース、両版それぞれの正例成功・負例失敗、コマンド・終了コード・lockfile/pin・期待した型不一致診断の実ログ。 |
-| 1b | T08 取消と隔離（未実施） | 起動前後のイベントと件数、依存ラッパーの型・閉鎖の証拠・宣言・ラップ忘れの限界、隔離を確認できない対照と時間、版差と後始末。 |
+| 1b | 内部の生成・配送・観測、T04–T07 | 全範囲の事前見積もりは約 1,150–1,500 差分行、レビュー 90–120 分で M 超。§4 冒頭に従い、1b は内部実装に絞った（事前見積もり約 700–950 行、50–70 分。実差分 +923/−9 行）。両版で T04–T07 の 13 テストと既存の T01 が合格。 |
+| 1b | T05 手元のコンパイル正例・負例 | §6.2 の固定ソースを同一バイト列で使用。各版の一時コピーで fixture が参照する `StoreEffect` の宣言にアクセス修飾子を付け、strict pin のまま `build --build-tests` を実行。正例は両版とも 0、`-Xswiftc -D -Xswiftc T05_RAW_EFFECT` を渡した負例は両版とも 1。主診断は 7:24 の `cannot convert return expression of type 'Effect<Int>' to return type 'StoreEffect<Int>'`。版別ログ・lockfile は X53 の `cell-<版>/t05/`。 |
+| 1c | 終了・隔離と T08、公開 API | `StoreSystem` の `TestSystem` 適合、依存ラッパー、終了待機と隔離を実装する。公開時に境界と隔離を同時に受け入れる。`StateCheckTCA.swift` の仮 `SynchronousStoreSystem` を削除し、型付き API を使った T01 へ移行する。 |
+| 1c | X56 レビューからの申し送り | `tcaBoundaryPending` の名前付きコードへの昇格を 1c で検討し、Core の追加は Phase 3 の受け入れテストと合わせて行う。配送閉鎖後の `send` の拒否と Store 解放後の `snapshot()` の `.tornDown` を区別する。本体の `register()` では、期限を過ぎた観測者を新規 ID の追加前の状態で解放する順序を保つ。 |
 | 1a・1b | CI と API 差分（1a の結果） | Swift 6.4.2 の有効 2 セルで X49 は各 298 件検出。既存 CI の Core グラフ検査 1 件を除いた実行集計は各 297 件（既知 issue 6 件、計測用 skip 5 件を含む）。独立コピーで保存 lockfile から再ビルド・再検出し、全 pin と 298 件の一覧が一致。X51 では応答の陽性対照を加え、各 299 件検出、同じ除外で実行集計は各 298 件（同じ既知 issue・skip）。無効側は 295 件検出・実行集計（既知 issue 6 件、計測用 skip 5 件を含む）、ビルド警告 0、依存／trait と TCA テスト検出は 0。Core・Testing とも公開 API 差分 0。Linux ダミーは macOS でシェルステップを抽出実行。 |
+| 1b | X53 の行列と API 差分 | Swift 6.4.2 の有効 2 セルは各 312 件検出、Core グラフ検査 1 件を除く 311 件の実行集計で合格（既知 issue 6 件、計測用 skip 5 件を含む）。保存 pin での別コピーの検出一覧と lockfile が一致。通常ビルド・テストのコンパイル警告 0。両版で iOS Simulator 向け製品ビルド成功。無効側は 295 件、TCA 検出 0、依存・trait は空、ビルド警告 0。基点 `809ac26` に対する Core・Testing の公開 API 差分 0、有効両版の `StateCheckTCA` 公開シンボル 0。Linux ダミーのシェル手順は macOS で合格。 |
+| 1b | X56 のレビュー対応と行列 | Swift 6.4.2 の有効 2 セルは各 314 件検出、Core グラフ検査 1 件を除く実行集計 313 件で合格。T04–T07 は各 15 テスト。無効側は 295 件検出・実行集計、TCA 検出 0。各セルのコンパイル警告 0。期限到達と本体の終了が重なる対照で、終了前の ID を含む予算切れ理由を保持した。対応の詳細は [実装レビュー](PR-TCA1b-impl-review.md#codex-の対応)。 |
+
+**X53 の境界と配送。** 試行の `.run` は生成時に ID 1 を登録し、内部応答が ID 2 を作る。両本体が戻った後の状態は同じ非隔離の遷移を使う製品 Store と一致。同期 `.send` のホストの main queue 条件は両版で成立し、直後の外部入力との順序はネイティブ Store と一致。Store を保持して配送だけを閉じた対照では遅延応答の許可・到着は各 0 件、終了は 1 件。Core の再判定の対照では新規 ID が残り、仕様評価は 0 回。
+
+**X53 の観測不能。** T05 で plain `.run`、Publisher、`AsyncStream` 中継の raw Effect 生成・実行は各 0 件。`.full` の JSON にはメモリ上と同じ理由と `detail`、既定の `.redacted` には理由コードを保存。追跡済み本体が残る対照は未終了 ID を `[1, 2]` の順で保持した。T06 のゼロ予算では最後の観測済み手数 0、選択値 `[0]` と各手の終端 `[1]`。注入時計の 2 秒時点の変更通知でも 5 秒の元の期限を保持し、期限を進めた時点の未終了 ID 2 を確定。探索 Task の取消では新しい期限切れを作らず、観測だけの取消は `observerCancelled` を返した。
+
+**X53 の送信口と計測点。** `unattributedEffect` の宣言、終了済みの送信口の `invalidEffectSender`、外部 Action の `externalActionFromEffect` を区別。同期・非同期とも外部 Action の許可と reducer 到着は各 0 件。二つのゲートを直接 await する本体は二番目を解放して戻るまで同じ ID が残る。生成、入口、出口、配送許可、reducer 到着を内部で計測する。開始前に逃げた Task の一般的な検出は Phase 3 の課題とする。終了手順と依存隔離は 1c の担当。
+
+X53 のコマンド、版別の pin・診断、Linux 実行環境の確認結果は `/private/tmp/claude-501/s/737580278225/scratchpad/logs/X53-report.md`、生ログと再現スクリプトはその隣の `../x53/` に保存した。
 
 Swift 6.4.2 の有効 2 セルは X49・X51 とも通常の T14 とテスト実行の警告 0。
 X49 の SwiftPM ユーザーキャッシュ DB 書き込み診断は解決・版固定・strict グラフで各 2 行、有効側のビルド・一覧・テストで各 4 行（いずれも版ごと）。詳細ビルドの manifest 起動表示は 1.26.0 で 16 行、1.26.2 で 15 行。X51 の strict グラフでは `--skip-update` の非推奨警告が各 1 行。検証コマンドは終了 0、pin は一致。ネットワークの利用範囲は依存取得。
@@ -408,7 +419,7 @@ spm "$CHECK/ios-run" "$IOS" build "${LOCKED[@]}" --product StateCheckTCA \
   2>&1 | tee "$CHECK/ios-build.log"
 ```
 
-- PR-TCA0 §6.2 の `pin` で版固定直後・ビルド／テスト後・保存 pin での再ビルド／検出後の全 pin を照合する。1a で `StoreRuntimeIssueTests` と既存 `StoreSmokeTests` を、1b でさらに `StoreEffectTests` と `StoreIsolationTests` を両版の検出一覧と実行ログで確認する。版指定 resolve の失敗時は PR-TCA0 と同様に一時コピーで `exact:` の lockfile を生成し、配布用の `from:` のコピーで strict に再現できるか確認して診断と結果を記録する。
+- PR-TCA0 §6.2 の `pin` で版固定直後・ビルド／テスト後・保存 pin での再ビルド／検出後の全 pin を照合する。1a で `StoreRuntimeIssueTests` と既存 `StoreSmokeTests`、1b で `StoreEffectTests`、1c で `StoreIsolationTests` と型付きの `StoreSmokeTests` を両版の検出一覧と実行ログで確認する。版指定 resolve の失敗時は PR-TCA0 と同様に一時コピーで `exact:` の lockfile を生成し、配布用の `from:` のコピーで strict に再現できるか確認して診断と結果を記録する。
 - T11 試作のビルドでは一時ルートの製品・テストターゲットを選ぶ。macOS の詳細ログで `*-apple-macosx14.0`、上の Simulator SDK を使う iOS ビルドで `*-apple-ios17.0-simulator` を確認し、ホストやシミュレータで実行した場合はその OS も記す。 [PR-TCA0 実装レビューの配置先確認](PR-TCA0-impl-review.md)
 - 現行 CI の `macos-tca` が両版でテストターゲット全体を動かす。T05 のコンパイル負例と T11 試作は手元で実行し、証跡は §5.2 に記録する。T14 で今の行列が成立しない場合は §5 の停止条件を適用する。 [現行 CI](../../../.github/workflows/ci.yml)
 

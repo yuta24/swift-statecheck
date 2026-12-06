@@ -179,11 +179,11 @@ Xcode GUI からの直接追加で trait を設定する方法と、同じプロ
 
 ### 3.1 Store と入力
 
-`StoreSystem<State, Action>` は `@MainActor` の `final class` で `TestSystem` に適合する。`State: ObservableState` を型で要求し、利用側では `@ObservableState` を付ける。State は値セマンティクスを持ち、スナップショットと可変参照を共有しない。参照型 State は対象外であり、Phase 0 でも未検証。アダプターの型引数に `Equatable` と `Sendable` の制約は設けない。非同期本体が actor をまたいで捕捉する値には Swift の送信可能性の規則が適用される。
+`StoreSystem<State, Action>` は `@MainActor` の `final class`。1c で `TestSystem` に適合し、公開時に境界と隔離の受け入れを揃える。型制約は `State: ObservableState` と `Action: Sendable`。利用側は State に `@ObservableState` を付け、スナップショットと可変参照を共有しない値セマンティクスを保つ。State の `Sendable` は要求しない。同期の `.send` が保持する Action と、actor をまたぐ閉包の捕捉値には Swift の送信可能性の規則が適用される。 [PR-TCA1 §3.3・§4](cards/PR-TCA1.md#33-両版でコンパイルする-isolation-の形)
 
-`StoreSystem` の初期化子は `initialState`、`isExternalAction: @MainActor (Action) -> Bool`、試行専用 Dependency の設定、`reduce: @MainActor (inout State, Action) -> StoreEffect<Action>` を受け取る案とする。内部で TCA の `Reduce` と `Store(initialState:reducer:withDependencies:)` を使い、ルート Store を所有する。`Reduce` の公開・非推奨状況は T01 で調べる。Dependency 設定の型と隔離の証拠の表現は PR-TCA1 の設計課題。設定は各キーに試行専用ラッパーを注入し、TCA の escaping な `withDependencies:` に Store 生成時に渡す。試行内で作った実体とゲートだけを捕捉する。 [Phase 0 の Dependency 注入実測](../phase0/tca.md#23-6-つの調査項目実行時の実測)
+`StoreSystem` の初期化子は `initialState`、`isExternalAction: @MainActor (Action) -> Bool`、試行専用 Dependency の設定、非隔離の `reduce: (inout State, Action) -> StoreEffect<Action>` を受け取る設計とする。内部で TCA の `Reduce` と `Store(initialState:reducer:withDependencies:)` を使い、ルート Store を所有する。試行の reducer は同期に呼び出される実 Store の経路で、入口の配送ゲートと生成時登録を内部の `MainActor.assumeIsolated` で扱う。共有遷移は橋の外で評価し、変換の橋には `Sendable` な `StoreEffect` を渡す。Dependency 設定は各キーに試行専用ラッパーを注入し、Store 生成時に `withDependencies:` に渡す。試行内で作った実体とゲートだけを捕捉する。 [PR-TCA1 §3.3](cards/PR-TCA1.md#33-両版でコンパイルする-isolation-の形) · [Phase 0 の Dependency 注入実測](../phase0/tca.md#23-6-つの調査項目実行時の実測)
 
-既存 Feature は U2.5 (c) に従い、まず公開 API の型付き契約へ移行する。State と Action を再利用し、`body` にある検査対象の遷移と非同期処理を製品・テストで共有できる実装に移す。試行ではアダプターが組み立てた reducer が `reduce:` を呼ぶ。テストターゲットだけに product を導入する例では、Feature 自身のコマンド型を製品側で `Effect`、テスト側で `StoreEffect` に変換する。Feature のターゲットにも `StateCheckTCA` を導入できる場合は、遷移が直接 `StoreEffect` を返し、製品側の `Reduce` で `asEffect()` を呼ぶ形も選べる。合成を使う Feature は対象の分岐を移行し、未対応の形は §4 に従う。
+既存 Feature は U2.5 (c) に従い、まず公開 API の型付き契約へ移行する。State と Action を再利用し、`body` にある検査対象の遷移と非同期処理を製品・テストで共有できる実装に移す。試行ではアダプターが組み立てた reducer が `reduce:` を呼ぶ。テストターゲットだけに product を導入する例では、Feature 自身のコマンド型を製品側で `Effect`、テスト側で `StoreEffect` に変換する。Feature のターゲットにも `StateCheckTCA` を導入できる場合は、非隔離の共有遷移が直接 `StoreEffect` を返し、製品側を `Reduce { state, action in transition(&state, action).asEffect() }` と書ける。合成を使う Feature は対象の分岐を移行し、未対応の形は §4 に従う。
 
 ルート README には §4 の未対応形（`Scope` / `ifLet` / `forEach` / `.merge` / `.cancellable`）と移行時の扱いを載せる。README から案内する `docs/phase2/` の移行ガイド（U2.4）では、`asEffect()` を使うと製品側でも本体の同期区間が MainActor を占有すること、重い同期処理は別 actor などで実行する async 依存へ移すことを説明する。Effect が外部 Action を送る既存 Feature では、内部応答用の Action に分けて遷移を共有する。試行中に Effect が外部 Action を送ると配送を拒否し、観測不能になる（§3.2）。T11 で両方の変更箇所を記録する。
 
@@ -191,13 +191,13 @@ Xcode GUI からの直接追加で trait を設定する方法と、同じプロ
 - **送信**。ルートへの入力を同期適用して `StoreTask` を試行内に保持する。非同期本体を待つのは境界の処理に委ねる。試行側の Store を外へ公開せず、外部からの送信・破棄・キャンセルの入口を閉じる。
 - **観測**。`snapshot()` は `Store.state` を同期に読み、`currentBoundary()` はその時点の追跡状態から計算する。どちらも MainActor 上の同期メソッドで、Core は再判定からスナップショット、仕様評価までを `await` を挟まずに行う。これにより同じ境界を評価する（Phase 1 D7）。
 
-同期送信・読み取り・Dependency の上書きはスパイクで確認済み。型付きの戻り値と製品側との共用は設計案。 [PR-P2 の結果と申し送り](../phase1/connection-probes.md#phase-2-への申し送り) · [TCA 調査 §2.3・§4.1・§5](../phase0/tca.md) · [Phase 1 の API と境界](../phase1/DESIGN.md#31-testsystem)
+同期送信・読み取り・Dependency の上書きはスパイクで確認した。型付きの戻り値と製品側との共用は T11 で両版を検証した。 [PR-P2 の結果と申し送り](../phase1/connection-probes.md#phase-2-への申し送り) · [T11 の移行試作](../../Spikes/Phase2T11Migration/README.md) · [Phase 1 の API と境界](../phase1/DESIGN.md#31-testsystem)
 
 ### 3.2 Effect の生成時計測と観測不能
 
-`StoreEffect<Action>` は生成方法を保持する型。初期 API は `.none`、`.send(action)`、`.run(operation:)`、`.unobserved(reason:makeEffect:)`。`.run` の本体は PR-P2 と同様に `@MainActor @Sendable` の非 throwing な async クロージャとし、失敗を状態に反映する場合は本体で処理して内部 Action を送る。操作には、ルート Store へ同期配送する制限付きの送信口を渡す。`.unobserved` は未対応の形を宣言する逃げ道で、`makeEffect` は製品側の `asEffect()` でだけ評価する。探索では理由を同期記録し、TCA へは `.none` を返す。既存の raw `Effect` を暗黙に変換できる初期化子は設けない。これにより、I4 にあった plain `.run` の登録漏れは型で防ぎ、明示的な逃げ道は観測予算切れで観測不能として報告する。
+`StoreEffect<Action: Sendable>` は生成方法を保持する非隔離の `Sendable` な値型。生成口は `.none`、`.send(action)`、`.run(operation:)`、`.unobserved(_:makeEffect:)`。`.run` の本体は PR-P2 と同様に `@MainActor @Sendable` の非 throwing な async クロージャとし、失敗を状態に反映する場合は本体で処理して内部 Action を送る。操作には、ルート Store へ同期配送する制限付きの送信口を渡す。`.unobserved` は未対応の形を宣言する。非隔離の `@Sendable () -> Effect<Action>` である `makeEffect` は製品側の `asEffect()` でだけ評価する。探索では理由を同期記録し、TCA へは `.none` を返す。型付きの戻り値で I4 の plain `.run` の登録漏れを防ぎ、明示的な未対応形は観測予算切れで観測不能として報告する。
 
-生成時登録と配送ゲートの検査は MainActor の同期区間で行い、本体も MainActor に置くことで送信時に actor をまたがずに済む。製品側の `asEffect()` は reducer の MainActor 上で TCA ネイティブの `.run` に変換し、その operation から同じ `@MainActor` 本体を呼ぶ。製品側でも各同期区間が MainActor を占有するため、負荷の大きい処理は別 actor などで実行する async 依存へ切り出す。既存の `.run` が別の実行隔離や actor 間の順序を前提とする場合、移行時に動作を確認する。`asEffect()` の変換ラッパーを `nonisolated` にしても、共有本体を呼ぶ時点で MainActor へのホップが要る。本体の隔離を独立に選ぶ経路は §3.1 のコマンドからの個別変換で、製品と試行の実行順・隔離の同等性を確認するコストが加わる。T04 で TCA のシグネチャと共有本体の隔離、T11 で移行差分を確認し、複数 Effect の交差は Phase 3 で扱う。 [PR-P2 の EffectTracker](../../Spikes/Phase2StoreProbe/Sources/Phase2StoreProbe/EffectTracker.swift#L90)
+試行は生成時登録と配送ゲートの検査を MainActor の同期区間で行い、送信も本体と同じ MainActor 上で扱う。製品側の `nonisolated` な `asEffect()` は、TCA ネイティブの `@Sendable` な async operation から同じ `@MainActor @Sendable` の本体を `await` する形に変換する。製品側でも本体の各同期区間が MainActor を占有するため、負荷の大きい処理は別 actor などで実行する async 依存へ切り出す。既存の `.run` が別の実行隔離や actor 間の順序を前提とする場合、移行時に動作を確認する。本体の隔離を独立に選ぶ経路は §3.1 のコマンドからの個別変換で、製品と試行の実行順・隔離の同等性を確認するコストが加わる。T04 で TCA のシグネチャと共有本体の隔離、T11 で移行差分を確認し、複数 Effect の交差は Phase 3 で扱う。 [PR-P2 の EffectTracker](../../Spikes/Phase2StoreProbe/Sources/Phase2StoreProbe/EffectTracker.swift#L90)
 
 | 時点 | アダプターの動作 |
 | --- | --- |
@@ -205,7 +205,8 @@ Xcode GUI からの直接追加で trait を設定する方法と、同じプロ
 | 本体が起動して Action を送る | 本体の入口を記録し、試行と Effect ID に結び付いた送信口を渡す。MainActor 上で試行の配送が開いており、送信元 ID が有効・実行中でキャンセル要求前であり、`isExternalAction(action)` が偽の場合にだけ、中継バッファなしで TCA の `Send` に渡す。閉鎖・取消後の配送は破棄する。配送が開いている間に型付き `.run` や同期 `.send(action)` が外部 Action を出そうとした場合は拒否し、`externalActionFromEffect` を記録して観測不能にする。ルート reducer の入口では全体の配送ゲートを再検査し、通過した応答が起動する Effect に新しい ID を付ける |
 | 本体が戻る | 本体全体を囲む `defer` で終了を一度だけ記録し、送信口を無効化する。終了までに送った応答とその後続 Effect は TCA の reducer 経路で適用・登録される |
 | 帰属・観測に失敗する | `.unobserved` の宣言、`externalActionFromEffect`、配送が開いている間の無効な所有者・終了済み送信口の使用などを検出したら、最初の診断を試行に保持し、追加の配送を閉じる。後から完了件数がそろっても観測可能へ遷移させない |
-| 境界を待つ | 未完了 ID がなく、観測不能の診断もない場合に `.quiescent`。それ以外は登録・終了等のイベントかキャンセル・時間予算の通知を待つ。待機登録と状態検査を直列化し、各待機を一度だけ解放する。予算は `ContinuousClock` で測り、途中の通知で期限を延ばさない |
+| 配送を閉じる | 閉鎖には明示の理由を渡し、最初の理由を試行内の診断に保持する。診断が入ると配送ゲートは閉じる |
+| 境界を待つ | 予算切れが未確定で、配送ゲートが開き、未完了 ID がない場合に `.quiescent`。予算切れを確定済みなら同じ理由を返す。それ以外は登録・終了等のイベントかキャンセル・時間予算の通知を待つ。待機登録と状態検査を直列化し、各待機を一度だけ解放する。予算は `ContinuousClock` で測り、途中の通知で期限を延ばさない |
 
 **観測不能の結果。** 現行 Core の `TrialRunner.observe` は `awaitBoundary` から戻ると `currentBoundary()` を再確認する。再判定でも `.notQuiescent` なら、まず現在値、次に待機から返った通知のうち、`isTimingDependent` が真（コード `observationBudgetExceeded`）または `observerCancelled` の理由を採って即時終端する。探索 Task の取消と `observerCancelled` が重なった場合は探索の中断になる。独自コードは現行の終端判定に採用されず、予算切れまでに該当する通知がなければ、Core 自身が `detail` なしの `observationBudgetExceeded` を作る。 [Core の境界判定](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L365) · [実時間依存の定義](../../Sources/StateCheckCore/System/TestSystem.swift#L141)
 
