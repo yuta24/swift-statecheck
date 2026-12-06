@@ -25,6 +25,8 @@ struct TrialPlan<State, Action> {
     enum Input {
         case generated(actions: ActionGenerator<State, Action>, choices: ChoiceReading)
         case trace(Trace<Action>)
+        case simulationExplore(actions: [Action])
+        case simulationReplay(Trace<Action>)
     }
 
     let input: Input

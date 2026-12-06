@@ -24,6 +24,7 @@ let package = Package(
         .target(name: "CartExample", dependencies: ["StateCheckCore"], path: "Sources/Examples/CartExample"),
         .testTarget(name: "StateCheckCoreTests", dependencies: ["StateCheckCore", "StateCheckFixtures"]),
         .testTarget(name: "StateCheckTestingTests", dependencies: ["StateCheckTesting", "StateCheckCore", "StateCheckFixtures"]),
+        .testTarget(name: "StateCheckSimulationProbeTests", dependencies: ["StateCheckSimulationProbe", "StateCheckCore"]),
         .testTarget(
             name: "AcceptanceTests",
             dependencies: ["StateCheckCore", "StateCheckTesting", "StateCheckFixtures", "DeterminismProbe", "CartExample"],

@@ -14,11 +14,22 @@ public struct TraceStep<Action> {
     public var action: Action?
     /// Name of the `ActionKind` that produced the step; `nil` when replayed from a trace.
     public var kindName: String?
+    @_spi(SimulationProbe)
+    public private(set) var simulationEvent: SimulationProbeEvent?
 
     public init(action: Action, kindName: String? = nil) {
         self.kind = .action
         self.action = action
         self.kindName = kindName
+        self.simulationEvent = nil
+    }
+
+    @_spi(SimulationProbe)
+    public init(simulationEvent: SimulationProbeEvent) {
+        self.kind = .simulationCompletion
+        self.action = nil
+        self.kindName = nil
+        self.simulationEvent = simulationEvent
     }
 }
 
@@ -30,6 +41,8 @@ public struct TraceStepKind: RawRepresentable, Sendable, Hashable, Codable {
     public var rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
     public static let action = TraceStepKind(rawValue: "action")
+    @_spi(SimulationProbe)
+    public static let simulationCompletion = Self(rawValue: "simulationProbe.complete")
 }
 
 /// A concrete, seed-free sequence of steps plus the outcome it is expected to reproduce.
