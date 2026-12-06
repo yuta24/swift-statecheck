@@ -5,6 +5,7 @@
 - `Sources/MigrationBaseline` に元 reducer の対照、`Sources/MigrationFeature` に共有遷移と親子の fixture を置く。
 - `Sources/MigrationNativeProduct` と `Sources/MigrationTypedProduct` で、同じ遷移をネイティブ Effect と試作の型付き Effect に接続する。
 - `Tests/MigrationTests` で移行前後、外部 Action を内部応答へ分ける対照、実 Store の実行順と隔離を照合する。
+- `FINDINGS-untested-forms.md` に、カード §5.2 で未検証とした `ifLet`、`forEach`、`.merge`、明示的な `.cancel(id:)` の結果表を置く。追加の 4 テストは、形ごとに従来の reducer・ネイティブ製品・型付き製品・試行の状態を比べ、試行で生成時登録・送信・終了を追えるかを記録する。
 - `Diffs/` に Phase 0 の元ソースから対照への差分と、対照から共有遷移への差分を置く。
 
 ## Swift 6.4.2 で両版を再現する
@@ -33,9 +34,9 @@ for version in 1.26.0 1.26.2; do
 done
 ```
 
-各版で 7 テスト・3 スイートが通る。macOS で実行する。SwiftPM のサンドボックスが使えない環境（エージェントのサンドボックスの中など）では、`swift test` と `swift build` に `--disable-sandbox` を足す。
+各版で 11 テスト・4 スイートが通る。macOS で実行する（D59 でテストに加えた `pending` 空の検査と `print` の削除の後も両版で再確認、2026-12-07）。SwiftPM のサンドボックスが使えない環境（エージェントのサンドボックスの中など）では、`swift test` と `swift build` に `--disable-sandbox` を足す。
 
-iOS Simulator 向けのビルドは、上のブロックの `work` を使い、版ごとに `version` と `case_dir` を設定してから次のコマンドで確認できる。
+iOS Simulator 向けのビルドは、上のブロックの `work` を使い、版ごとに `version` と `case_dir` を設定してから次のコマンドで確認できる。この手順は、追補の 4 テストを含む現行の 11 テストのソースにもそのまま当てはまる。
 
 ```bash
 version=1.26.0   # または 1.26.2
@@ -45,3 +46,5 @@ PHASE2_T11_TCA_VERSION="$version" xcrun swift build --package-path "$case_dir" \
     --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
     --triple arm64-apple-ios-simulator --build-tests --jobs 2
 ```
+
+2026-12-07 に現行の 11 テストのソースで両版をビルドし、1.26.0・1.26.2 とも成功した（警告 0・エラー 0）。iPhoneSimulator 27.2 SDK、Xcode 27.2、Swift 6.4.2。lockfile は両版とも実行前後で `cmp` 一致。iOS Simulator での実行は未確認で、確認したのはビルドまで。

@@ -232,7 +232,7 @@ X49 のコマンド、ログ、版別の全 pin は `/private/tmp/claude-501/s/7
 | 担当 | 結果 | 記録項目 |
 | --- | --- | --- |
 | 1a | T14 通常の Store の runtime issue | 4 構成すべてで strict グラフが成立。Swift 6.4.2 の両版で T14 が合格。Swift 6.2.3 の通常のテストは基点でも再現した SimulationProbe の診断で終了 1。Swift 6.2.3 は同じ pin と TCA テストソースを保持し、manifest から無関係なターゲットを除いた一時コピーで両版の strict T14 が合格（X49）。全合格セルで正常経路 0 件、reporter の陽性対照 1 件。 |
-| 1a | T11 移行差分と U2.5 再評価 | 両版でバグ版・ガード版の有限検索と親子 1 組の `Scope` を移行できた。製品の `cancelInFlight` は従来の取消を維持し、試行は `.unsupportedEffect` を記録。調べた 3 形（有限検索・`cancelInFlight`・親子 1 組の `Scope`）を移行する範囲では、初回の契約に U2.5 (b) を加える根拠は生じなかった。`ifLet`／`forEach`／`.merge`／明示的な `.cancel(id:)` と、既存合成を無改修で透過追跡する要件は未検証（下表）。 |
+| 1a | T11 移行差分と U2.5 再評価 | 両版でバグ版・ガード版の有限検索と親子 1 組の `Scope` を移行できた。製品の `cancelInFlight` は従来の取消を維持し、試行は `.unsupportedEffect` を記録。調べた 3 形（有限検索・`cancelInFlight`・親子 1 組の `Scope`）を移行する範囲では、初回の契約に U2.5 (b) を加える根拠は生じなかった。`ifLet`／`forEach`／`.merge`／明示的な `.cancel(id:)` は追補の試作で確認した（下表）。既存合成を無改修で透過追跡する要件は未検証で、要件にするなら (b) が要る。 |
 | 1a | T11 の製品と試行の isolation ビルド | 両版で macOS 14 と iOS 17 Simulator 向けの試作をビルド。macOS 27.2.1 上で両版の試作を実行。非隔離の共有遷移と `asEffect()`、`@MainActor @Sendable` の本体、試行側の `assumeIsolated` の橋が成立。 |
 | 1b | 内部の生成・配送・観測、T04–T07 | 全範囲の事前見積もりは約 1,150–1,500 差分行、レビュー 90–120 分で M 超。§4 冒頭に従い、1b は内部実装に絞った（事前見積もり約 700–950 行、50–70 分。実差分 +923/−9 行）。両版で T04–T07 の 13 テストと既存の T01 が合格。 |
 | 1b | T05 手元のコンパイル正例・負例 | §6.2 の固定ソースを同一バイト列で使用。各版の一時コピーで fixture が参照する `StoreEffect` の宣言にアクセス修飾子を付け、strict pin のまま `build --build-tests` を実行。正例は両版とも 0、`-Xswiftc -D -Xswiftc T05_RAW_EFFECT` を渡した負例は両版とも 1。主診断は 7:24 の `cannot convert return expression of type 'Effect<Int>' to return type 'StoreEffect<Int>'`。版別ログ・lockfile は X53 の `cell-<版>/t05/`。 |
@@ -270,17 +270,23 @@ T14 positive control (1 issue): An "Effect.run" returned from "StateCheckTCATest
 `TaskIdentity.swift` を `-typecheck` すると Swift 6.4.2 は SDK 26.2／27.2 とも成功した。SIL 生成を行う `-emit-sil` では SDK 26.2 で両コンパイラが `SendingRisksDataRace` を出し、6.4.2＋SDK 27.2 は成功した。SDK 27.2 の async 版 `withUnsafeCurrentTask` には呼び出し元の隔離を引き継ぐ `nonisolated(nonsending)` が付く。
 Swift 6.2.3＋SDK 27.2 は標準ライブラリの interface を読み込めず、逆方向の組み合わせでの切り分けは未確定。影響は製品外の `StateCheckSimulationProbe` に限る。
 
-**T11 の結論表（Swift 6.4.2 の両版）。** 固定ソース、差分、版固定と再現コマンドを [Phase2T11Migration](../../../Spikes/Phase2T11Migration/README.md) に収録。移設先でも両版の macOS 実行は各 7 テスト・3 スイートが通り、iOS Simulator 向けビルドは配置先 iOS 17.0 で成立した。
+**T11 の結論表（Swift 6.4.2 の両版）。** 固定ソース、差分、版固定と再現コマンドを [Phase2T11Migration](../../../Spikes/Phase2T11Migration/README.md) に収録。移設先でも両版の macOS 実行は各 11 テスト・4 スイート（追補の 4 形を含む）が通り、iOS Simulator 向けビルドは配置先 iOS 17.0 で成立した。D59 でテストに加えた検査と整理の後も両版で同じ 11 テスト・4 スイートが合格した（2026-12-07）。追補ソースの iOS Simulator 向けビルドも両版で成功し（iPhoneSimulator 27.2 SDK、Xcode 27.2、Swift 6.4.2、警告 0・エラー 0、lockfile は実行前後で一致、2026-12-07）、README の iOS 手順は現行の 11 テストのソースに当てはまる。iOS Simulator での実行は未確認。追補の 4 形の結果表と根拠は [FINDINGS-untested-forms.md](../../../Spikes/Phase2T11Migration/FINDINGS-untested-forms.md)、静的レビューは [FINDINGS-untested-forms-review.md](../../../Spikes/Phase2T11Migration/FINDINGS-untested-forms-review.md)。
 
 | 形 | 移行可否 | U2.5 (b) の要否と根拠 |
 | --- | --- | --- |
 | `SearchFeature` の `.buggyStaleResponse`／`.guarded` | 可。State／Action と内部 `.searchResponse` を維持。B → A の応答でバグ版は A を表示、ガード版は B を維持。従来の reducer、ネイティブ製品、型付き製品、試行でスナップショットが一致。試行では 2 本を生成時登録し、各本体の終了を確認。 | 不要。共有コマンドを生成して製品／試行で変換できる。元コードが送る Action は内部応答のみ。外部 Action を再送する対照も内部応答へ分けられ、同じ状態変化になった。 |
 | `SearchFeature` の `.cancelInFlight` | 製品は可。元の `.cancellable` を遅延生成し、B は通常終了、A は取消済みで復帰し、B の結果を維持。試行で生成クロージャの呼び出し、依存開始、ID 登録は各 0 件。結果は `.unsupportedEffect`。 | 初回の観測不能扱いでは不要。既存 reducer を変更せず ID 取消まで探索する契約には (b) の再判断と U2.2 の拡張が必要。任意の取消済み本体の完了を証明する仕組みは未検証。 |
-| 親子 1 組の `Scope` | 可。製品では `Scope` 内の `Reduce`、試行では対象の子遷移をルートから呼び、応答を `.child(.response)` に戻した。子の開始を反映した親の記録 → checkpoint → 子の応答を反映した親の記録で一致。試行で生成時登録・送信・終了が各 1 回。 | 対象分岐を移せる場合は不要。既存合成を変更せず透過追跡する要件には (b) の再判断が必要。`ifLet`、`forEach`、`.merge`、明示的な `.cancel(id:)` は試作の実行範囲外。 |
+| 親子 1 組の `Scope` | 可。製品では `Scope` 内の `Reduce`、試行では対象の子遷移をルートから呼び、応答を `.child(.response)` に戻した。子の開始を反映した親の記録 → checkpoint → 子の応答を反映した親の記録で一致。試行で生成時登録・送信・終了が各 1 回。 | 対象分岐を移せる場合は不要。既存合成を変更せず透過追跡する要件には (b) の再判断が必要。`ifLet`、`forEach`、`.merge`、明示的な `.cancel(id:)` は追補の試作で確認した（下表）。 |
+| `ifLet`（追補） | 可。製品は `ifLet` の内側の子 `Reduce` を共有遷移から組み立てる。従来・ネイティブ製品・型付き製品・試行で子の `steps == 2` と親イベント列が一致し、子が先・親ローカルが後。試行は合成を使わずルート遷移で `.child` 分岐を経由して子 Effect を親 Action へ写し、生成時登録・送信・終了を各 1 回観測。テストで走らせたのは present と子アクションのみで、dismiss は未走行。 | 対象分岐を書き直す範囲では不要（`Scope` と同じ）。既存合成を無改修で透過追跡する要件には (b) が要る。 |
+| `forEach`（追補） | 可。製品は `forEach` の内側の要素 `Reduce` を共有遷移から組み立て、2 要素で `steps == 2` とイベント順が一致。試行はルート遷移で `.rows(.element(id:action:))` を ID ごとに分岐し、各要素で登録・送信・終了を各 2 回観測。テストで走らせたのは要素の追加と要素アクションのみで、要素の削除は未走行。移行差分として `case row(id:action:)` → `case rows(IdentifiedAction<…>)` が要る（`forEach` を使う限り。`ForEachReducer.swift:120–130`）。 | `ifLet` と同じ。 |
+| `.merge`（追補） | 製品は可。型付き製品は `.unobserved` の遅延生成で `.merge` をそのまま作り、従来・両製品で 2 本が同時に走り応答が一致する（生成時評価の規則を守る）。試行は `.unobserved`（登録 0・本体 0・`pending` 空・依存の開始 0 件）で、状態は従来と一致しない。 | 追跡まで求めるなら (b) と U2.2 の拡張が要る。橋の `Storage` に join がなく `.run` は 1 本の逐次本体しか表せないため、1 本に畳むと同時性と 2 本体の個別の終了が失われる。 |
+| 明示的な `.cancel(id:)`（追補） | 製品は可。型付き製品は `.cancellable(id:)` を張る走行側と `.cancel(id:)` の両方を `.unobserved` の遅延生成で作る（`.cancel(id:)` は両版とも Effect の生成時点で取消を実行する。`Effects/Cancellation.swift:106–117`）。従来・両製品で本体が取消を観測し（`finishes == ["A:true"]`）、応答は適用されない。試行は `.unobserved` が 2 回で本体 0 本。 | `.merge` と同じ。走行中の ID 登録は TCA の `.cancellable(id:)` が持つため試行の ID と対応しない。ID のスコープ、取消通知、本体終了の対応付けが要る。 |
+
+**追補の 4 形の限定。** 「既存合成を無改修で透過追跡する」要件には U2.5 (b) が要る。`ifLet` は子 Effect の `._cancellable(id: NavigationID)`（`IfLetReducer.swift:228–229`）と nil 化時の `._cancel`（`169–186`）、`forEach` は要素消失時の `._cancel`（`ForEachReducer.swift:199–213`）を自動で行うが、試行が合成を使わずルート遷移で書き直す限りこの取消は起きない。未走行経路も残る。`ifLet` の dismiss（子→nil と自動取消）と `forEach` の要素削除はテストで走らせておらず、子の状態が nil のまま子アクションが来る経路では TCA の `ifLet` は `reportIssue` し（`IfLetReducer.swift:193–222`）、試行の `ifLetTrialTransition` は子遷移を飛ばして親遷移だけを実行する（`TypedComposedProduct.swift:63–77`）。この差（診断を出すか、黙って親だけ進めるか）は透過追跡の契約で決める。`forEach` の `IdentifiedAction` 制約は `forEach` を使う限り生じる移行差分で、移行ガイドの材料にする。
 
 **Isolation と配布物。** 非 Sendable の State と捕捉値を持つ非隔離の共有遷移で、実 Store の MainActor 上の同期呼び出し、ゲート閉鎖時に遷移に入らない挙動、`.send` と `.run` の応答を確認。型付き本体の await 前後の同期区間は MainActor を占有する。通常の非隔離の `@Sendable (String) async throws -> [String]` キーにラッパーを注入し、MainActor でスコープを照合してから別 actor に検索を委譲。閉鎖後は `.trialClosed` となり、別 actor は未呼び出し。遷移と検索応答を共有し、コマンドから Effect への変換は各製品経路で持つ。ネイティブ製品は TCA に追随し、型付き製品ではアダプターの契約・版にも追随する。
 
-両版の macOS 実行は各 7 テスト合格。両版の実 Store で、同期 reduce → 本体の await 前 → await 後 → 応答 reduce の順が一致した。ホストではネイティブ本体の await 前後がメインスレッド外、型付き本体はメインスレッド上だった。型付き本体と両 reducer で MainActor の前提も実行時に検査した。
+両版の macOS 実行は各 7 テスト合格（1a 時点。追補の 4 形を加えた現行ソースでは各 11 テスト）。両版の実 Store で、同期 reduce → 本体の await 前 → await 後 → 応答 reduce の順が一致した。ホストではネイティブ本体の await 前後がメインスレッド外、型付き本体はメインスレッド上だった。型付き本体と両 reducer で MainActor の前提も実行時に検査した。
 
 各製品を独立した scratch と取得済みキャッシュで debug／2 jobs の条件で 1 回ずつビルドした。型付き製品に `StateCheckTCA` と `StateCheckCore` のモジュールとアーカイブメンバーが加わった。静的アーカイブの実測は次のとおり。
 
