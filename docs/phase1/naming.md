@@ -109,7 +109,7 @@ Web検索（standard / extended）は、レジストリの名前を完全一致�
 
 ## ユーザーの判断事項
 
-**決定（2026-12-05）**: 1 は (a)。名称は `StateCheck` のままとする（パッケージ `swift-statecheck`、モジュール `StateCheckCore` など、`format` 定数 `statecheck.*`）。米国商標 `STATECHECK` の第9類の指定内容は、公開前に確認する。2 は Apache-2.0（著作権者の表記は未決定）。3 は GitHub Pages の URL（`https://yuta24.github.io/swift-statecheck/schemas/<文書>/v<版>.json`）、`producer.name` は `swift-statecheck`。4 は改名しないので不要。
+**決定（2026-12-05）**: 1 は (a)。名称は `StateCheck` のままとする（パッケージ `swift-statecheck`、モジュール `StateCheckCore` など、`format` 定数 `statecheck.*`）。米国商標 `STATECHECK` の第9類の指定内容は、公開前に確認する。2 は Apache-2.0。著作権者の表記は `yuta24`（2026-12-06 決定。`NOTICE` に `Copyright 2026 yuta24` を置き、`LICENSE` の本文と付録の記入例は変えない）。3 は GitHub Pages の URL（`https://yuta24.github.io/swift-statecheck/schemas/<文書>/v<版>.json`）、`producer.name` は `swift-statecheck`。4 は改名しないので不要。
 
 1. **名称を続けるか、改名するか。**
    - (a) `StateCheck` を続ける。米国商標 `STATECHECK`（第9類を含む）の商品・役務の記載を、公式データベース（USPTO TSDR）か専門家で確認してから決める。確認前に公開しない。

@@ -245,4 +245,4 @@ await expectNoViolations(cartSpecification, actions: cartActions, codec: codec) 
 
 ## License
 
-Apache-2.0. See [`LICENSE`](LICENSE).
+Copyright 2026 yuta24. Licensed under the Apache License, Version 2.0; see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
