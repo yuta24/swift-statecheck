@@ -179,14 +179,14 @@
 
 環境は arm64、macOS 27.2.1、Xcode 27.2（27B52）、`xcrun swift --version` は Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。
 
-指定された引数のまま `xcrun swift build --build-tests --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-x13` と `xcrun swift test --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-x13` を実行した。既定キャッシュは書き込みを拒否された。環境変数でキャッシュを移した再試行では SwiftPM の入れ子の sandbox が `sandbox_apply: Operation not permitted` になった。これらの試行は manifest の段階で終了コード 1、環境警告各 3 件、テスト実行なし。管理サンドボックス内で実行したまま、SwiftPM 側の `--disable-sandbox` を指定し、キャッシュ・設定・セキュリティのパスを `/private/tmp` の専用ディレクトリに置くと成功した。
+指定された引数のまま `xcrun swift build --build-tests --scratch-path "$SCRATCH/build-x13"` と `xcrun swift test --scratch-path "$SCRATCH/build-x13"` を実行した。既定キャッシュは書き込みを拒否された。環境変数でキャッシュを移した再試行では SwiftPM の入れ子の sandbox が `sandbox_apply: Operation not permitted` になった。これらの試行は manifest の段階で終了コード 1、環境警告各 3 件、テスト実行なし。管理サンドボックス内で実行したまま、SwiftPM 側の `--disable-sandbox` を指定し、キャッシュ・設定・セキュリティのパスを `$TMPDIR` の専用ディレクトリに置くと成功した。
 
 ~~~sh
-cache_dir=/private/tmp/statecheck-x13-cache.4JWE6s
+cache_dir="$TMPDIR/statecheck-x13-cache.4JWE6s"
 export CLANG_MODULE_CACHE_PATH="$cache_dir/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$cache_dir/swift"
 export XDG_CACHE_HOME="$cache_dir/cache"
-scratch=/private/tmp/claude-501/s/737580278225/scratchpad/build-x13
+scratch="$SCRATCH/build-x13"
 flags=(--disable-sandbox --cache-path "$cache_dir/cache" --config-path "$cache_dir/config"
        --security-path "$cache_dir/security" --scratch-path "$scratch")
 xcrun swift build --build-tests "${flags[@]}"
@@ -209,7 +209,7 @@ known issues 6 件は、呼出元位置 1、期待した違反との不一致 2�
 
 GitHub Actions の実行については依頼文の「CI は緑」を受領済み。当時の独立照会では、`gh run list --commit 86632d2`（旧 `351386b`）に相当するコマンドで API に接続できず、GitHub コネクターによる同 SHA の push・手動・schedule の照会はいずれも HTTP 404。監査では workflow の設定と macOS のローカル実測を確認し、リモートの CI と夜間 Stability の実行履歴、Linux と最低 OS の実機については証跡を取得できていない。
 
-一時ログは `/private/tmp/swift-statecheck-x13-{build,test}-final.log`、指定引数での失敗ログ `/private/tmp/swift-statecheck-x13-build.log` と `/private/tmp/swift-statecheck-x13-test-exact.log`、 `/private/tmp/statecheck-x13-checks.kPoBkq/`、`/private/tmp/statecheck-x13-tsan.ACtuAK/`、`/private/tmp/statecheck-x13-native.xrQhR0/`。
+一時ログは `$TMPDIR/swift-statecheck-x13-{build,test}-final.log`、指定引数での失敗ログ `$TMPDIR/swift-statecheck-x13-build.log` と `$TMPDIR/swift-statecheck-x13-test-exact.log`、 `$TMPDIR/statecheck-x13-checks.kPoBkq/`、`$TMPDIR/statecheck-x13-tsan.ACtuAK/`、`$TMPDIR/statecheck-x13-native.xrQhR0/`。
 
 ## 再監査（HEAD `75bc77d`（旧 `8756538`））
 
@@ -259,7 +259,7 @@ GitHub Actions の実行については依頼文の「CI は緑」を受領済�
 
 | 検証 | 結果 |
 | --- | --- |
-| 指定の `--scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-x27` で `xcrun swift build --build-tests`・`xcrun swift test` | 両方終了 0、警告 0。Swift Testing **289 件**（Core 240、Testing 25、Acceptance 14、PR-P3 10）、測定用 skip 5、意図的な known issues 6、予期しない失敗 0。T11 は 6 ケースとも検出 200/200、最短到達は `syncSearch.ordinal.A` の 82/200 を除き 200/200。82/200 は D12 のユーザー決定で維持する下限と一致する（`docs/phase1/DESIGN.md:1084`、`docs/phase1/baseline.md:162–173`）。 |
+| 指定の `--scratch-path "$SCRATCH/build-x27"` で `xcrun swift build --build-tests`・`xcrun swift test` | 両方終了 0、警告 0。Swift Testing **289 件**（Core 240、Testing 25、Acceptance 14、PR-P3 10）、測定用 skip 5、意図的な known issues 6、予期しない失敗 0。T11 は 6 ケースとも検出 200/200、最短到達は `syncSearch.ordinal.A` の 82/200 を除き 200/200。82/200 は D12 のユーザー決定で維持する下限と一致する（`docs/phase1/DESIGN.md:1084`、`docs/phase1/baseline.md:162–173`）。 |
 | `xcrun swift test --package-path Spikes/Phase2StoreProbe` | 初回は空のキャッシュから依存を取得できず、テスト開始前に終了 1。既存の `build-p2` の依存チェックアウトとビルド済みマクロ支援ファイルを別の一時スクラッチにコピーし、ロックファイル固定・更新なしでビルドとテストを再実行した。終了 0、8 件合格、予期しない失敗 0。再試行で `--skip-update` の非推奨警告が 1 件。 |
 | 通常の公開 API（`86632d2`（旧 `351386b`）と `75bc77d`（旧 `8756538`）） | `git archive` の比較元と現行ツリーから `swift package dump-symbol-graph --minimum-access-level public` で再抽出し、PR-P3 カード §6.2 のスクリプトで比較した。文書コメントとソース位置を除き差分 **0**。Core は 663 シンボル・985 関係、Testing は拡張グラフを含め 10 シンボル・11 関係。直接抽出の SPI 陽性対照で候補 9 パスを確認。ルートの公開 product、最低 OS 宣言、外部依存 0 を確認した（`Package.swift:6–27`）。 |
 | v1 ワイヤと決定性 | `docs/schemas/` と出力実装に差分 0。 `traceDocumentGoldenBytes`・`choiceSequenceGoldenBytes`・`resultDocumentGoldenRoundTrip` が合格。 `DeterminismProbe` の現行 2 プロセスと `86632d2`（旧 `351386b`）の出力は `cmp` で一致（3 行、7,059 バイト）。 `actionOnlyReplayStillRejectsAnEvent` は位置 1 の `unknownStepKind` と factory 未呼び出しを確認した。イベント付き SPI トレースはメモリ内検証用で、v1 の保存対象は Action 専用（`docs/phase1/connection-probes.md:197–203`）。 |
@@ -269,7 +269,7 @@ GitHub Actions の実行については依頼文の「CI は緑」を受領済�
 
 既存の `dd-ios/Logs/Test/*.xcresult` を `xcresulttool get object --legacy` で読み、テスト成功、指定 UUID の iPhone 17 Pro シミュレータ、実行 OS **iOS 26.2 (23C54)** を確認した。保存済み `logs/ios-sim-test.log` の Swift Testing 集計は Core 238、Testing 25、Acceptance 14、PR-P3 10 件で、`** TEST SUCCEEDED **` と一致する。Core の差 2 件は macOS 限定の `CoreDependencyTests`。 `vtool -show-build` では 4 つのテストバイナリが `IOSSIMULATOR / minos 17.0`、実機向け Core・Testing が `IOS / minos 17.0` で、保存済みの両実機向けビルドログも成功し `warning:` は 0 行だった。今回の Core、Testing、PR-P3 テストの macOS バイナリは `minos 14.0`。Task 照合関数は注釈を外すと macOS 14 配置先で非同期 `withUnsafeCurrentTask` の可用性診断が出て、macOS 15 配置先および注釈付きの macOS 14 配置先では型検査が通った。ホスト上の `taskIdentityMatchesInAnAsyncTask` も合格した。以上は DESIGN §10 D1 の受け入れ記録と一致する。最低 OS そのものの実行は iOS 17・macOS 14 とも未確認であり、tvOS・watchOS・visionOS は未検証。
 
-一時ログは `/private/tmp/statecheck-x27-core.sY37XS/`、`/private/tmp/statecheck-x27-spike.jAGVgJ/`、`/private/tmp/statecheck-x27-api.TNA0H0/`、`/private/tmp/statecheck-x27-native.Tysz0X/`、指定 scratchpad 内の `ios-x27.fZBIgM/`。D1 の既存証跡は同じ scratchpad の `logs/ios-sim-test.log`、`logs/ios-device-StateCheck{Core,Testing}.log`、`dd-ios/`、`dd-ios-device/`。
+一時ログは `$TMPDIR/statecheck-x27-core.sY37XS/`、`$TMPDIR/statecheck-x27-spike.jAGVgJ/`、`$TMPDIR/statecheck-x27-api.TNA0H0/`、`$TMPDIR/statecheck-x27-native.Tysz0X/`、`$SCRATCH/ios-x27.fZBIgM/`。D1 の既存証跡は `$SCRATCH/logs/ios-sim-test.log`、`$SCRATCH/logs/ios-device-StateCheck{Core,Testing}.log`、`$SCRATCH/dd-ios/`、`$SCRATCH/dd-ios-device/`。
 
 ### 残る事項
 

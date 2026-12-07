@@ -37,7 +37,7 @@
 
 ## 3. 軽微
 
-1. **計測値の証跡がリポジトリ外だけにある。** カード §6.4:213–226 は 295／331 件、9 手→2 手、所要 120.827／113.824 秒などを記録するが、ログの場所は書いていない（報告は `/private/tmp/claude-501/s/737580278225/scratchpad/x92/` と一部ファイル名だけを示す）。PR-TCA1・PR-TCA2 の記録は scratchpad のパスとファイル名を残している。カードに `x92/` のパスと `t11-<版>/{ios.log,warnings.txt}`、`trace.sh` の出力名を足すと 3b と再レビューが照合できる。
+1. **計測値の証跡がリポジトリ外だけにある。** カード §6.4:213–226 は 295／331 件、9 手→2 手、所要 120.827／113.824 秒などを記録するが、ログの場所は書いていない（報告は `$SCRATCH/x92/` と一部ファイル名だけを示す）。PR-TCA1・PR-TCA2 の記録は scratchpad のパスとファイル名を残している。カードに `$SCRATCH/x92/` と `t11-<版>/{ios.log,warnings.txt}`、`trace.sh` の出力名を足すと 3b と再レビューが照合できる。
 2. **`swift test --no-parallel` の案内。** `README.md:109` と `MIGRATION.md:183` は TSan・高負荷時に `--no-parallel` を案内する。検証済みツールチェーンの `xcrun swift test --help` は `--parallel/--no-parallel … (default: --no-parallel)` と表示するため、この環境では既定で直列であり、案内は「明示的な並列実行を避ける」という意味になる。既定が直列であること（または並列で落ちた実測は明示的な並列実行だったこと）を 1 文添えると誤解が減る。カード §5 の指示自体は満たしている。
 3. **観測予算の説明が調査文書の推奨より薄い。** `docs/phase2/observation-budget-investigation.md:100` の案 A は、①予算が MainActor の待ち行列を含む壁時計であること、②`.serialized` は suite 内だけなので別プロセス・別ターゲットも選択肢、③予算の指定、④`Timing dependent: yes`、⑤隔離期限 2 秒固定、を挙げる。README `:107–109` とガイド `:179–185` は③④⑤を満たすが、①と②（`:94`、`:93`）がない。矛盾ではないが、利用者が切り分ける助けになる。
 4. **診断一覧に 2 つの理由がない。** `StoreEffect.UnobservedReason`（`StoreEffect.swift:14–19`）は `unattributedEffect` と `cancellationUnconfirmed` も持つが、ガイド `MIGRATION.md:172` の列挙にない（カード §3.2 の表も同じ）。`.redacted` で `detail` が消えたとき、利用者はコードからしか理由を知れない。列挙に足すか「代表例」と断る。
@@ -71,7 +71,7 @@
 2. **M2**: T17 に「文書の全 `snippet` マーカーが引数に載っているか」の検査を足し、抽出結果が空でないこととマーカーが 1 組だけであることを要求する。
 3. **M3**: `ci.yml` の adoption ステップで、解決された TCA の版と revision（checkout の HEAD を含む）を検査する。
 
-任意（安価な順）: 軽微 1（`x92/` のログパスをカードに追記）、8（`effectSenderOutlivedBody` を `MIGRATION.md:172–174` に追記）、3・4（観測予算の説明と診断一覧の補完）。
+任意（安価な順）: 軽微 1（`$SCRATCH/x92/` のログパスをカードに追記）、8（`effectSenderOutlivedBody` を `MIGRATION.md:172–174` に追記）、3・4（観測予算の説明と診断一覧の補完）。
 
 ## 6. 付記
 
@@ -105,7 +105,7 @@
 | M1 iOS 17 の受け入れ | 解消 | `PR-TCA3.md:103` は版なし `--triple arm64-apple-ios-simulator` とし、版付き直接指定の可用性エラーを明記。`§6.4:220–221` のセルは「版なし triple で成功。版付き指定は可用性エラー」、`:224` に失敗の記録、`§7.2:277–280` の再現コマンドも版なし triple と実 triple の grep に揃っている。`MIGRATION.md:193` に落とし穴と回避がある。D94 M1 の最後の「失敗時の診断文字列を 1 行引用」だけは未対応（ファイルとエラー種別のみ）だが、これは任意の補足。 |
 | M2 T17 のマーカー網羅性 | 解消 | `ExampleTests.swift:77–80` の `uniqueIndex` が各マーカーの一意性を要求し、`:83–90` の `sourceSnippet` は空白のみを nil、`:93–102` の `markdownSnippet` は開始直後の `swift` フェンスと閉じフェンス位置を厳密化。`:104–114` が README とガイドの実マーカー集合を引数由来の期待集合と双方向比較する。README 6 組・ガイド 2 組は `:58–67` の引数と一致し、テストは 10 ケース（8＋2）になる。未登録・重複（文書／ソース）・終了欠落・フェンス位置ずれ・空白のみ（文書／両方）の負例は X97 報告にある。残る限界は、走査対象文書が `:104` に 2 つ固定されているため将来 3 つ目の文書を足すとその未登録マーカーが検査外になることと、`<!-- snippet : x -->` のような誤記は `contains` に拾われないこと。現行 2 文書では偽合格の経路は見つからない。 |
 | M3 adoption の版・revision | 解消 | `ci.yml:263–273` がコピーした lockfile の TCA pin を 1 件・`version == $TCA_VERSION`・revision 非空で検査し、`:284–285` で前後の `cmp` と checkout HEAD の一致を見る。D94 の偽合格（別版 lockfile をコピーしても `cmp` が通る）はテスト前に落ちる。ジョブ上限 30 分（`:152`）に対し adoption は X97 実測で約 56 秒／版、X92 記録で約 114–121 秒／版なので余裕がある。ルートの `pin()` との非対称も解消した。 |
-| 軽微 1 証跡パス | 解消 | `PR-TCA3.md:228` に `x92/` のパスと `t11-<版>/{ios.log,ios-unversioned.log,ios-{target,deployment}.txt,trace.log,warnings.txt}` などのファイル名がある。実在はリポジトリ外のため静的には確認できない。 |
+| 軽微 1 証跡パス | 解消 | `PR-TCA3.md:228` に `$SCRATCH/x92/` のパスと `t11-<版>/{ios.log,ios-unversioned.log,ios-{target,deployment}.txt,trace.log,warnings.txt}` などのファイル名がある。実在はリポジトリ外のため静的には確認できない。 |
 | 軽微 2 `--no-parallel` | 解消 | `README.md:115` と `MIGRATION.md:183–185` が、フラグなしでは Swift Testing が並列・XCTest が直列、明示 `--no-parallel` で両方が直列、という実測に合わせて書き直されている。D94 の前提（ヘルプの既定表示）も `MIGRATION.md:183` で補足された。実測ログは `x97/parallel-run/` でリポジトリ外のため、数値そのものは静的には再現していない。 |
 | 軽微 3 観測予算の説明 | 解消 | MainActor の待ち時間が予算に入ること（`README.md:113`、`MIGRATION.md:179`）、`.serialized` の適用範囲と別プロセス実行（`README.md:115`、`MIGRATION.md:187`）、隔離確認の固定 2 秒（`README.md:117`、`MIGRATION.md:181`）が両方にある。 |
 | 軽微 4 診断一覧 | 解消 | `MIGRATION.md:172` に `unattributedEffect` と `cancellationUnconfirmed`、`:174` に `effectSenderOutlivedBody` が入り、`StoreEffect.swift:14–19`、`StoreSystem.swift:97–98`、`StoreDependencyScope.swift:62–63` の名称と一致する。カード `§3.2:79`・`:81` の計画表は更新されていないが、「主な原因」の列挙なので矛盾ではない。 |

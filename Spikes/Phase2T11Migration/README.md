@@ -17,7 +17,7 @@ set -e
 export DEVELOPER_DIR=/Applications/Xcode-27.2.0.app/Contents/Developer
 xcrun swift --version
 spike=Spikes/Phase2T11Migration
-work="$(mktemp -d /private/tmp/phase2-t11.XXXXXX)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/phase2-t11.XXXXXX")"
 
 for version in 1.26.0 1.26.2; do
     case_dir="$work/$version"

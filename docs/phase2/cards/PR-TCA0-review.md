@@ -2,7 +2,7 @@
 
 - 対象: `docs/phase2/cards/PR-TCA0.md`（新規・未コミット、全 246 行）。実装は未着手。
 - 方法: `docs/phase2/DESIGN.md` §2・§2.1.1・§2.2・§2.2.1・§3.1・§5・§6・§7.1、`docs/phase2/DESIGN-review.md` の対応表、`docs/phase0/package-traits.md`（F1–F7）、`docs/phase1/cards/PR-P2.md` §3・§5・§6・§7、`docs/phase1/connection-probes.md` の PR-P2、現行の `Package.swift`、`.github/workflows/ci.yml`、`Tests/StateCheckCoreTests/CoreDependencyTests.swift`、`Sources/StateCheckCore/System/TestSystem.swift`、`Sources/StateCheckCore/Exploration/Exploration.swift` を照合した。
-- TCA のソースは `/private/tmp/statecheck-x27-spike.jAGVgJ/cached/checkouts/swift-composable-architecture`（`git describe` = 1.26.2、`377da4061db10d26337a71bb279c506bb951f50f`）を読み、1.26.0 は同チェックアウトの `git show 1.26.0:…` で比較した。
+- TCA のソースは `$TMPDIR/statecheck-x27-spike.jAGVgJ/cached/checkouts/swift-composable-architecture`（`git describe` = 1.26.2、`377da4061db10d26337a71bb279c506bb951f50f`）を読み、1.26.0 は同チェックアウトの `git show 1.26.0:…` で比較した。
 - 制約: ビルド・テストは実行していない（カードの指示どおり）。`swift build --help` / `swift test --help` / `swift package --help` / `swift package resolve --help` と Xcode 27.2 の `PackageDescription.swiftinterface` は読んだ。実 TCA を介した型検査・実行、実 HTTPS の解決、Linux コンテナでの実行は未実施。推測は「推測」と書く。
 
 ## 総評
@@ -31,7 +31,7 @@ PR-TCA0 の範囲（manifest、trait CI、同期 smoke、`CoreDependencyTests` �
 ### 3. `linux-traits` のローカルダミーをどこに作り、何を所有ファイルとするかが決まっていない
 
 - 箇所: `:25`（「Linux のダミー対照が必要な場合もこのファイルで定義」）、`:61`（「`linux-traits` で §2.1.1 相当のローカルダミーを生成し」）。
-- 根拠: §2.1.1 のダミーは scratchpad の独立ルート `off`／`on` と `../TCAStub` で、リポジトリのファイルではない。CI で「生成する」には、manifest と Swift ソース（Core 相当・アダプター相当・テスト）をどこかに置く必要がある。`:19-27` の所有ファイルにその置き場が無く、`ci.yml` 内の heredoc で毎回生成するのか、`.github/` や `Spikes/` にコミットするのかが読めない。ダミーをコミットするなら所有ファイル表の追加が要る。
+- 根拠: §2.1.1 のダミーは 独立ルート `$SCRATCH/x34/off`／`$SCRATCH/x34/on` と `../TCAStub` で、リポジトリのファイルではない。CI で「生成する」には、manifest と Swift ソース（Core 相当・アダプター相当・テスト）をどこかに置く必要がある。`:19-27` の所有ファイルにその置き場が無く、`ci.yml` 内の heredoc で毎回生成するのか、`.github/` や `Spikes/` にコミットするのかが読めない。ダミーをコミットするなら所有ファイル表の追加が要る。
 - 修正案: `linux-traits` の手順を具体化する。例: `$RUNNER_TEMP/traits-fixture/` に `ci.yml` のステップで manifest と 2 つのソースを書き、`..` に TCA 相当のローカルパッケージを作り、`--traits TCA` の有無で `show-dependencies`・モジュール生成・`swift test` 件数を比較する。コミットする場合は `.github/traits-fixture/` を所有ファイルに加える。どちらにするかを 1 文で決める。
 
 ### 4. 版指定 resolve が既存 pin を「下げられる」ことに依存しているが、その確認と代替手段が無い

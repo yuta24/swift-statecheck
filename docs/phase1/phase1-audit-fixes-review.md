@@ -47,7 +47,7 @@
 | PR-10 と baseline | カードの 4 通りは採否時の測定で、現在の `passSets` は `default` と `withoutP5`。現行基準値の表は末尾の「反映」。古い記述と表組みは軽微 2。 [PR-10.md:167](cards/PR-10.md#L167) · [ShrinkQualityMeasurements.swift:14–29](../../Tests/AcceptanceTests/ShrinkQualityMeasurements.swift#L14-L29) · [baseline.md:160–175](baseline.md#L160-L175) |
 | DESIGN §4.7 と §10.1 | 第 3 手だけを削った選択列を再生すると、縮んだ列の第 3 手・第 4 手で保留の先頭を順に配送し、結果は `.passed`。最初の配送添字を 1 にすると 4 手目で違反し、T21 も合格。U1 は決定済み、U2 は未決定と見出し直下で分かる。 [DESIGN.md:579–594](DESIGN.md#L579-L594) · [PR7ShrinkTests.swift:122–139](../../Tests/StateCheckCoreTests/PR7ShrinkTests.swift#L122-L139) · [DESIGN.md:1085–1092](DESIGN.md#L1085-L1092) |
 
-- **指定ビルドと全テスト。** Swift 6.4.2 の `xcrun swift build --build-tests --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-x15` は終了コード 0、警告 0。指定どおりの `xcrun swift test` は最初に既定キャッシュへの書き込みを拒否され、キャッシュと設定先を scratchpad に移しただけの試行では `sandbox_apply: Operation not permitted` となった。同じ `--scratch-path` で一時領域のキャッシュ・設定先と `--disable-sandbox` を指定すると終了コード 0、警告 0。集計は Core 240 件、Testing 25 件、Acceptance 14 件の計 279 件。測定専用の 5 件はスキップ、予期しない失敗は 0 件、意図した known issue は 6 件。
+- **指定ビルドと全テスト。** Swift 6.4.2 の `xcrun swift build --build-tests --scratch-path "$SCRATCH/build-x15"` は終了コード 0、警告 0。指定どおりの `xcrun swift test` は最初に既定キャッシュへの書き込みを拒否され、キャッシュと設定先を scratchpad に移しただけの試行では `sandbox_apply: Operation not permitted` となった。同じ `--scratch-path` で一時領域のキャッシュ・設定先と `--disable-sandbox` を指定すると終了コード 0、警告 0。集計は Core 240 件、Testing 25 件、Acceptance 14 件の計 279 件。測定専用の 5 件はスキップ、予期しない失敗は 0 件、意図した known issue は 6 件。
 - **Linux Core ジョブの制限。** macOS の native ビルドでは `--target StateCheckCore` で Core を単独ビルドでき、続く `swift test --filter StateCheckCoreTests` は Testing と Acceptance もビルドした上で Core 240 件を実行した。記載の CI run `47522026388` は GitHub API が 404 を返し、Linux 上のログを独立に確認できていない。 [DESIGN.md:978–979](DESIGN.md#L978-L979) · [ci.yml:43–59](../../.github/workflows/ci.yml#L43-L59)
 
 ## 修正の確認（X19）
@@ -74,4 +74,4 @@ The choice sequence has 257 values (more than 256), so it is not shown here.
 The result JSON attachment could not be created (codecThrew, step index 0).
 ```
 
-**ビルドとテスト。** Swift 6.4.2 と指定の `--scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-x15` で `xcrun swift build --build-tests` が成功した。通常の `swift test` は既定のモジュールキャッシュへの書き込みを拒否されたため、キャッシュ・設定の保存先を一時領域に指定し、`--disable-sandbox` を付けて再実行した。Core 240 件、Testing 25 件、Acceptance 14 件の計 279 件の集計で予期しない失敗は 0 件。既知の issue は 6 件で、測定専用テスト 5 件はスキップされた。同じ scratch path での macOS native ビルドによる Core 限定実行も 240 件が合格した。native 指定には非推奨の警告が出た。Linux ジョブのログは今回の確認範囲外。
+**ビルドとテスト。** Swift 6.4.2 と指定の `--scratch-path "$SCRATCH/build-x15"` で `xcrun swift build --build-tests` が成功した。通常の `swift test` は既定のモジュールキャッシュへの書き込みを拒否されたため、キャッシュ・設定の保存先を一時領域に指定し、`--disable-sandbox` を付けて再実行した。Core 240 件、Testing 25 件、Acceptance 14 件の計 279 件の集計で予期しない失敗は 0 件。既知の issue は 6 件で、測定専用テスト 5 件はスキップされた。同じ scratch path での macOS native ビルドによる Core 限定実行も 240 件が合格した。native 指定には非推奨の警告が出た。Linux ジョブのログは今回の確認範囲外。

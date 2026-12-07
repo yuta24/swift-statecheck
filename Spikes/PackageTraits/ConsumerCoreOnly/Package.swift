@@ -1,7 +1,11 @@
 // swift-tools-version:6.2
+import Foundation
 import PackageDescription
 
-let libURL = "file:///Users/nova/ghq/github.com/yuta24/swift-statecheck/Spikes/PackageTraits/Lib.git"
+let libURL = URL(fileURLWithPath: Context.packageDirectory, isDirectory: true)
+    .deletingLastPathComponent()
+    .appendingPathComponent("Lib.git", isDirectory: false)
+    .path
 
 // trait を指定しない（＝Lib のデフォルト trait 構成で使う）利用者。
 let package = Package(

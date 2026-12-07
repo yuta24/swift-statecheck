@@ -232,3 +232,10 @@ Swift Testing（`import Testing`）、`xcrun swift test`（tools-version 6.2 / S
 - リポジトリ構築: `git init --bare Heavy.git` → `git --git-dir=… --work-tree=… add -A / commit / tag 1.0.0`（`Lib.git`, `LibCtl.git` も同様）
 - 各コンシューマで: `xcrun swift package resolve`, `xcrun swift build`, `xcrun swift test`, `xcrun swift package show-dependencies`, `cat Package.resolved`, `ls .build/checkouts`
 - 負の検証: `LibStage/` に URL を書き換えた manifest を用意し `Lib.git` に tag `1.1.0` としてコミット後、`ConsumerCoreOnly` / `ConsumerWithTCA` をクリーンにして resolve
+
+### 現在のマニフェストで再現する場合
+
+1. リポジトリ外の新しい作業ディレクトリに、`Spikes/PackageTraits/` の 6 パッケージを同じ階層でコピーする。各パッケージから `Package.swift`、`Sources/`、該当する `Tests/` をコピーする。既存の bare リポジトリや解決・ビルドの状態はコピーしない。
+2. コピーした `Heavy`、`Lib`、`LibCtl` のソースとマニフェストから、上記と同様に `Heavy.git`、`Lib.git`、`LibCtl.git` を同じ階層に bare リポジトリとして作り、各スナップショットに `1.0.0` を付ける。F1–F5 はこのタグ構成で実行する。F6–F7 用の新しいコピーでは、`Lib/Package.swift` の `Heavy.git` を組み立てる 2 か所を `Missing/Heavy.git` に変えたスナップショットを `Lib.git` に追加し、`1.1.0` を付ける。`Missing/Heavy.git` は作らない。
+3. 現在のマニフェストは依存をファイルの絶対パスで組み立て、`.package(url:from:)` でタグ付き Git 依存として宣言する。consumer は自身のディレクトリの隣の bare リポジトリを使う。`Lib` と `LibCtl` はマニフェストのディレクトリの隣を探し、そこに `Heavy.git` がなければ SwiftPM の作業ディレクトリの隣を使う。別のディレクトリから起動するときは `--package-path` に consumer（F5 では `Lib`）のパスを指定する。
+4. 実行ごとに新しいコピーか未使用の作業領域を使う。`--scratch-path`、`--cache-path`、`--config-path`、`--security-path` は隔離先を指定する。マニフェストのサンドボックスは既定で有効。無効の場合は同じ手順を `--disable-sandbox` 付きで実行する。F1–F7 は Swift 6.4.2 で、サンドボックスの有効・無効の両方について、パッケージ内からの起動と別ディレクトリからの `--package-path` 指定の両方で再確認した。

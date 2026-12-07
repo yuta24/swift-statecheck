@@ -74,8 +74,8 @@
 
 | コマンド | 結果 |
 | --- | --- |
-| `xcrun swift test --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-r7 --filter ShrinkTests` | `Test run with 18 tests in 1 suite passed`（引数つきのケースを含めて全件合格） |
-| `xcrun swift test --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-r7` | `Test run with 191 tests in 10 suites passed`。失敗 0 |
+| `xcrun swift test --scratch-path "$SCRATCH/build-r7" --filter ShrinkTests` | `Test run with 18 tests in 1 suite passed`（引数つきのケースを含めて全件合格） |
+| `xcrun swift test --scratch-path "$SCRATCH/build-r7"` | `Test run with 191 tests in 10 suites passed`。失敗 0 |
 | `xcrun swift build --build-tests --scratch-path <新しいスクラッチ>` | `Build complete!`。出力に `warning:` / `error:` を含む行は 0 件 |
 
 ### 読解で確かめたこと

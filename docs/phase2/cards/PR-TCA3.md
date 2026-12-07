@@ -225,7 +225,7 @@ PR-TCA2b の X73 では、並列実行の TSan で既存の T03・T10 が壁時�
 - ルートのテスト検出数は trait 無効 295 件、有効は両版とも 331 件。有効は既定の依存グラフ検査 1 件を除外して 330 件を実行し、無効・両有効とも合格、コンパイル警告 0 件。TCA 回帰の指定 5 スイートと別実行の Core `SendCancellationTests` も両版で合格。公開シンボルグラフの差分は Core・Testing・TCA と TCA 両版間で 0。
 - T17 は 3 構成すべてで `Suite ExampleSnippetTests passed`。README の `cart-model`、`cart-specification`、`cart-actions`、`cart-tests`、`cart-replay`、`tca-trial-factory`、ガイドの `tca-trial-factory`、`tca-search-specification` の各引数が合格。無効側の一時コピーで終了マーカー欠落とフェンス位置不正を再現し、各文書パスと名前を含む失敗を確認した。
 - J4 の CI `macos`・`linux-integration`・`macos-tca` と Stability `tca-repeat` のコピーに例とガイドを追加。新しい strict ステップは `macos-tca` の両版に配置し、ステップ本体のローカル実行は 1.26.0 が 120.827 秒、1.26.2 が 113.824 秒で合格。基点 CI の各ジョブは 4 分 10 秒と 4 分 16 秒。変更後の GitHub Actions の実行・所要時間は未確認。
-- X92 の証跡は `/private/tmp/claude-501/s/737580278225/scratchpad/x92/` に保存した。版ごとの `t11-<版>/ios.log` に版付き指定の失敗、`t11-<版>/ios-unversioned.log` に版なし指定の成功、`t11-<版>/ios-{target,deployment}.txt` に実 triple と最小 OS がある。反例の計測は `trace.sh` が生成した `t11-<版>/trace.log`、警告集計は共通の `warnings.txt`、ルートの検出一覧と実行結果は `off-tests.txt`・`off-test.log` と `<版>/{tests.txt,test.log}`、CI ステップの計時は `workflow-<版>/artifact/adoption-test.log` を参照。
+- X92 の証跡は `$SCRATCH/x92/` に保存した。版ごとの `t11-<版>/ios.log` に版付き指定の失敗、`t11-<版>/ios-unversioned.log` に版なし指定の成功、`t11-<版>/ios-{target,deployment}.txt` に実 triple と最小 OS がある。反例の計測は `trace.sh` が生成した `t11-<版>/trace.log`、警告集計は共通の `warnings.txt`、ルートの検出一覧と実行結果は `off-tests.txt`・`off-test.log` と `<版>/{tests.txt,test.log}`、CI ステップの計時は `workflow-<版>/artifact/adoption-test.log` を参照。
 
 ## 7. 検証コマンド
 

@@ -79,5 +79,5 @@
 | 軽微 7 | 既存の `on:` は GitHub Actions のワークフローとして有効。 |
 | 軽微 8 | 成果物の保存条件を `always() && steps.cell.outcome == 'success'` に変更した。作業パスの準備が成功すれば、ビルドやテストが失敗した場合もログを保存する。 |
 | 検証（Bash） | CI の全 6 ステップとカードの §6.2 を `bash -n` で確認した。存在しない `RUNNER_TEMP` を指定すると、パス準備は `GITHUB_OUTPUT` に書く前に終了した。 |
-| 検証（trait 無効） | `xcrun swift build --build-tests` と `xcrun swift test` はともに終了 0。scratch は `/private/tmp/claude-501/s/737580278225/scratchpad/x43/build`。同じ親ディレクトリに `default-build.log` と `default-test.log` を保存した。 |
-| 検証（macOS・TCA 1.26.2） | YAML から抽出した 2 ステップを実行して終了 0。ローカルの `DEVELOPER_DIR` には `xcode-select --print-path` の値を使った。同期 smoke は合格し、保存 lockfile からの再ビルド後にも `StoreSmokeTests` を検出した。保存時と再検出後の lockfile はバイト一致。ログと成果物は `/private/tmp/claude-501/s/737580278225/scratchpad/x43` に保存した。 |
+| 検証（trait 無効） | `xcrun swift build --build-tests` と `xcrun swift test` はともに終了 0。scratch は `$SCRATCH/x43/build`。同じ親ディレクトリに `default-build.log` と `default-test.log` を保存した。 |
+| 検証（macOS・TCA 1.26.2） | YAML から抽出した 2 ステップを実行して終了 0。ローカルの `DEVELOPER_DIR` には `xcode-select --print-path` の値を使った。同期 smoke は合格し、保存 lockfile からの再ビルド後にも `StoreSmokeTests` を検出した。保存時と再検出後の lockfile はバイト一致。ログと成果物は `$SCRATCH/x43` に保存した。 |

@@ -375,7 +375,7 @@ struct TraceWireTests { ... }
 ## 6. 完了条件と検証コマンド
 
 ```sh
-xcrun swift build --build-tests > /tmp/pr8a-build.log 2>&1
+xcrun swift build --build-tests > "$TMPDIR/pr8a-build.log" 2>&1
 xcrun swift test --filter TraceWireTests
 xcrun swift test
 ```

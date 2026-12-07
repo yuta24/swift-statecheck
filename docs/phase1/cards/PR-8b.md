@@ -396,19 +396,19 @@ func cartChoices(_ values: [UInt64], _ stepEnds: [Int], fingerprint: String = Ca
 ## 6. 完了条件と検証コマンド
 
 ```sh
-xcrun swift build --build-tests > /tmp/pr8b-build.log 2>&1
+xcrun swift build --build-tests > "$TMPDIR/pr8b-build.log" 2>&1
 xcrun swift test --filter TraceTests
 xcrun swift test --filter TraceWireTests
 xcrun swift test
 xcrun swift build --product DeterminismProbe
-"$(xcrun swift build --show-bin-path)/DeterminismProbe" > /tmp/probe-1.json
-"$(xcrun swift build --show-bin-path)/DeterminismProbe" > /tmp/probe-2.json
-cmp /tmp/probe-1.json /tmp/probe-2.json
+"$(xcrun swift build --show-bin-path)/DeterminismProbe" > "$TMPDIR/probe-1.json"
+"$(xcrun swift build --show-bin-path)/DeterminismProbe" > "$TMPDIR/probe-2.json"
+cmp "$TMPDIR/probe-1.json" "$TMPDIR/probe-2.json"
 ```
 
 - ビルドのログに `warning:` と `error:` が 0 行。
 - `--filter TraceTests` が 28 件すべて合格。全テストが合格。
-- `cmp` が何も出さず終了コード 0。`/tmp/probe-1.json` が 2 行で、各行が `{"coverage":` で始まる（キーの順序の規則で先頭が変わる場合は、2 行とも同じ先頭であればよい）。
+- `cmp` が何も出さず終了コード 0。`$TMPDIR/probe-1.json` が 2 行で、各行が `{"coverage":` で始まる（キーの順序の規則で先頭が変わる場合は、2 行とも同じ先頭であればよい）。
 - サンドボックスの中で SwiftPM が失敗する場合は DESIGN §3.0 のオプションを足す。PATH の swiftly 6.3.3 は使わない（`xcrun swift --version` が 6.4.2）。
 
 ## 7. 実装者への注意

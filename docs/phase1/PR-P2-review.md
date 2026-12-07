@@ -34,8 +34,8 @@
    - 修正案: 出力を別の記録（報告や `connection-probes.md`）に移して `print` を除くか、残す旨をテストのコメントに一言書く。
 
 3. **`connection-probes.md` の環境節の `cache_dir` が一時ディレクトリを指す。**
-   - 箇所: `docs/phase1/connection-probes.md` の「環境と実行したコマンド」の flags ブロック（`/private/tmp/statecheck-x21-cache.wXq13W`）。
-   - 根拠: 実測の再現手順としては正しいが、そのディレクトリは OS 再起動や `/tmp` の掃除で消える。私の再実行では `--disable-sandbox --scratch-path` だけでも解決・ビルド・テストが終了コード 0 で通った（ユーザーキャッシュ無効化の警告 2 行のみ）。
+   - 箇所: `docs/phase1/connection-probes.md` の「環境と実行したコマンド」の flags ブロック（`$TMPDIR/statecheck-x21-cache.wXq13W`）。
+   - 根拠: 実測の再現手順としては正しいが、そのディレクトリは OS 再起動や `$TMPDIR` の掃除で消える。私の再実行では `--disable-sandbox --scratch-path` だけでも解決・ビルド・テストが終了コード 0 で通った（ユーザーキャッシュ無効化の警告 2 行のみ）。
    - 修正案: 同節に「一時ディレクトリが消えている場合は `--disable-sandbox` と `--scratch-path` だけでも動く」旨を 1 文足す。
 
 ## 確認できたこと
@@ -45,7 +45,7 @@
 - **テストが名前のとおりのことを確かめている。** テスト 1〜8 はカード §5 の期待値の列と一致する。`sleep` と `Task.yield` はテストに 0 件（`yield` は通知ストリームへの値供給のみ）。同期点はすべて `AsyncStream` の到達・キャンセル通知、`CheckedContinuation` の解放、`awaitBoundary` の完了待ち、`StoreTask.finish()` で、並列実行で共有状態を持たない（各テストが専用の `StoreSystem` と tracker を持つ）。テスト 5 の `.notQuiescent(.observationBudgetExceeded)` と `isTimingDependent`、テスト 6 の `.incomplete(cancelled)`、テスト 7 の `.notConfirmed` と 2 秒以上、テスト 8 の `1/1/1` は私の実行でも再現した。
 - **Swift 6 の並行性。** `EffectTracker` は全状態を `NSLock` で守るので `@unchecked Sendable` の根拠がある（カードの注意 5 どおり、この型だけに付いている）。`end()` の waiter 再開はロック内で配列を取り出し、ロック外で resume し、先に `waiters.removeAll()` するため二重 resume も lost wakeup もない。`tearDown` の待機は非構造化 Task（MainActor を継承するが、`waitUntilIdle` の継続待機中に MainActor は解放され、Effect 終了の `defer` はロックだけで完結する）でデッドロックしない。ゲートの `@MainActor @Sendable` クロージャでの `canDeliverResponse` 確認と `send` が同じ同期区間にあること（カード §3.5 の注記）も確認した。
 - **`connection-probes.md` の記録と実測の整合。** §4.3 の骨組みどおりの節構成、§11.1 の照合 7 行（順序も §11.1 どおり）、I1〜I6 の表、申し送り。I4 の記録「`current=quiescent awaited=quiescent pending=1 finished=false started=0 ended=0`」は「追跡外の `.run` が観測境界から見えず、誤って quiescent になる」ことを意味しており、§11.1 の 3 行目と申し送りの 2 点めにその意味が正しく書かれている（一時コードは取り除かれており、この実測は再現できないが、i4.log の記録と報告の整合で裏付けになっている）。I2・I3・I5・I6 の記載は報告書と矛盾しない。I5 の「Perception／Observation の警告なし」は私のテスト実行の出力でも裏付けられた。ルートのテスト 279 件とルート `Package.resolved` 非生成は再実行していない（実装者の記録に依存）。
-- **コマンドの再実行。** `xcrun swift build --package-path Spikes/Phase2StoreProbe --build-tests --disable-sandbox --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-p2` → 終了コード 0、所有コードの警告・エラー 0。`xcrun swift test --package-path Spikes/Phase2StoreProbe --disable-sandbox --scratch-path …/build-p2` → 8 件合格、`tearDown` 実測 2.045056541 秒、`I3 start/arrival/end: 1/1/1`。
+- **コマンドの再実行。** `xcrun swift build --package-path Spikes/Phase2StoreProbe --build-tests --disable-sandbox --scratch-path "$SCRATCH/build-p2"` → 終了コード 0、所有コードの警告・エラー 0。`xcrun swift test --package-path Spikes/Phase2StoreProbe --disable-sandbox --scratch-path …/build-p2` → 8 件合格、`tearDown` 実測 2.045056541 秒、`I3 start/arrival/end: 1/1/1`。
 
 ## 対応（Codex）
 
@@ -53,4 +53,4 @@
 2. テスト 7・8 の診断用 `print` を削除した。`connection-probes.md` に `tearDown` の実測値を追記し、既存の I3 の `1/1/1` の記録を残した。
 3. `connection-probes.md` の環境節に、一時キャッシュのディレクトリが消えていても `--disable-sandbox` と `--scratch-path` だけで実行できる旨を追記した。
 
-`xcrun swift test --package-path Spikes/Phase2StoreProbe --disable-sandbox --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-p2` を 2 回実行し、どちらも 8 件合格した（終了コード 0）。
+`xcrun swift test --package-path Spikes/Phase2StoreProbe --disable-sandbox --scratch-path "$SCRATCH/build-p2"` を 2 回実行し、どちらも 8 件合格した（終了コード 0）。

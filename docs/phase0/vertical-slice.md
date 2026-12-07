@@ -24,7 +24,7 @@ macOS 27.2.1、Xcode 27.2 (27B52)、`xcrun swift` 6.4.2 で検証した。新パ
 リポジトリルートでテストをビルドした後、以下を実行した。
 
 ```sh
-slice_dir=/private/tmp/swift-statecheck-vertical-slice
+slice_dir="$TMPDIR/swift-statecheck-vertical-slice"
 slice_bin="$slice_dir/debug/VerticalSlice"
 /usr/bin/time -p "$slice_bin" explore buggy > "$slice_dir/buggy.json"
 /usr/bin/time -p "$slice_bin" explore fixed > "$slice_dir/fixed.json"
@@ -86,7 +86,7 @@ jq -e -s '.[0].specificationID == .[1].specificationID and .[0].trace == .[1].tr
 - 観測不能時は、最後に安定して読めた状態と、観測できなかった操作までのトレースを残す。試行終了時は Effect をキャンセルし、安定境界からの終了時には完了を待つ。観測不能時はキャンセルに協力しない Effect が試行の返却後も残り得る。
 - トレースの適用段階で保留 ID または仮想時刻が合わない場合は `invalidTrace`。未対応のスキーマや壊れた JSON は CLI が標準エラーに出し、終了コードを非ゼロにする。探索・再生の判定は JSON の `status` に出力する。
 - このスパイクの JSON には検索文字列と応答ペイロードが入る。一般の Feature を接続する際の秘匿化は未実装。
-- 初回のビルド試行では、SwiftPM のユーザー領域の設定・セキュリティ・キャッシュに警告が出て、Clang のモジュールキャッシュへの書き込みが拒否された。テストソースを置く前のビルドでは空のテストターゲットの警告も出た。下記の最終検証では書き込み先を `/private/tmp` に置き、警告は出なかった。
+- 初回のビルド試行では、SwiftPM のユーザー領域の設定・セキュリティ・キャッシュに警告が出て、Clang のモジュールキャッシュへの書き込みが拒否された。テストソースを置く前のビルドでは空のテストターゲットの警告も出た。下記の最終検証では書き込み先を `$TMPDIR` に置き、警告は出なかった。
 
 ## 設計上の推奨
 
@@ -109,12 +109,12 @@ slice_test() {
         --config-path "$slice_scratch-config" --security-path "$slice_scratch-security" "$@"
 }
 for slice_run in {1..10}; do
-    slice_log="/private/tmp/swift-statecheck-vertical-slice-test-$slice_run.log"
-    slice_test /private/tmp/swift-statecheck-vertical-slice > "$slice_log" 2>&1
+    slice_log="$TMPDIR/swift-statecheck-vertical-slice-test-$slice_run.log"
+    slice_test "$TMPDIR/swift-statecheck-vertical-slice" > "$slice_log" 2>&1
     rg 'Test run with' "$slice_log"
 done
-slice_test /private/tmp/swift-statecheck-vertical-slice-tsan --sanitize=thread \
-    > /private/tmp/swift-statecheck-vertical-slice-tsan.log 2>&1
+slice_test "$TMPDIR/swift-statecheck-vertical-slice-tsan" --sanitize=thread \
+    > "$TMPDIR/swift-statecheck-vertical-slice-tsan.log" 2>&1
 ```
 
 | Swift Testing テスト | 確認した結果 |

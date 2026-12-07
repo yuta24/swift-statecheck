@@ -272,18 +272,18 @@ await withKnownIssue {
 ## 6. 完了条件と検証コマンド
 
 ```sh
-xcrun swift build --build-tests > /tmp/pr9-build.log 2>&1
+xcrun swift build --build-tests > "$TMPDIR/pr9-build.log" 2>&1
 xcrun swift test --filter StateCheckTestingTests
 xcrun swift test --filter IssueTextTests
 xcrun swift test
-mkdir -p /tmp/pr9-attachments
-xcrun swift test --filter AttachmentSmokeTests --attachments-path /tmp/pr9-attachments
-ls -la /tmp/pr9-attachments
+mkdir -p "$TMPDIR/pr9-attachments"
+xcrun swift test --filter AttachmentSmokeTests --attachments-path "$TMPDIR/pr9-attachments"
+ls -la "$TMPDIR/pr9-attachments"
 ```
 
 - ビルドのログに `warning:` と `error:` が 0 行。
 - 3 つのスイートが合格（`StateCheckTestingTests` 12 件、`IssueTextTests` 9 件、`AttachmentSmokeTests` 1 件）。全テストが合格。
-- `/tmp/pr9-attachments` の中（サブディレクトリを含む）に、名前に `statecheck-result` を含むファイルがあり、その中身が `"format":"statecheck.result"` を含む。ファイル名の付け方とディレクトリの構成は Swift Testing の実装による（推測）。見つかったパスと中身の先頭を PR の説明に書く。見つからなければ、見つからなかったことを書く（テストを変えて通そうとしない）。
+- `$TMPDIR/pr9-attachments` の中（サブディレクトリを含む）に、名前に `statecheck-result` を含むファイルがあり、その中身が `"format":"statecheck.result"` を含む。ファイル名の付け方とディレクトリの構成は Swift Testing の実装による（推測）。見つかったパスと中身の先頭を PR の説明に書く。見つからなければ、見つからなかったことを書く（テストを変えて通そうとしない）。
 - Linux での `Attachment.record` の動作は CI の `linux-integration` ジョブで確かめる（PR-0-review の申し送り）。
 - PATH の swiftly 6.3.3 は使わない（`xcrun swift --version` が 6.4.2）。サンドボックスの中で失敗するときは DESIGN §3.0 のオプションを足す。
 

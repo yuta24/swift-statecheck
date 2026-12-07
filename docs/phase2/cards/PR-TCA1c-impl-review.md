@@ -2,7 +2,7 @@
 
 - レビュー　Pi（Task G62、2026-12-07）
 - 対象　`main`（`7cf97bb`（旧 `dc4a568`））上の未コミット差分。新規 `Sources/StateCheckTCA/StoreDependencyScope.swift`・`Tests/StateCheckTCATests/StoreIsolationTests.swift`、修正 10 ファイル（`README.md`、`Sources/StateCheckTCA/{EffectTracker,StoreEffect,StoreSystem}.swift`、削除 `StateCheckTCA.swift`、`Tests/StateCheckTCATests/{StoreEffectFixture,StoreEffectTests,StoreSmokeTests}.swift`、`docs/phase2/DESIGN.md`、カード §5.2）。`StoreEffectTests.swift` の追従 9 行は X61 の範囲外停止後にオーケストレーターが適用済み。
-- 方法　静的レビューのみ。指示どおりビルド・テストは実行していない。有効側（trait 有効 2 セル）の実行結果はオーケストレーターの検証（両版 321 件合格・コンパイル警告 0・`Suite StoreSmokeTests passed`）と [X61 報告](../../.build/agent-reports/X61-report.md)に依る。`/private/tmp/.../x61/` のログはリポジトリ外のため照合していない。前提資料はカード §2・§4.1・§4.3–4.4・§5.2、[DESIGN §3](../DESIGN.md)、[1b の実装レビューと申し送り](PR-TCA1b-impl-review.md)、Core の `TestSystem.swift` と `TrialRunner.swift`。
+- 方法　静的レビューのみ。指示どおりビルド・テストは実行していない。有効側（trait 有効 2 セル）の実行結果はオーケストレーターの検証（両版 321 件合格・コンパイル警告 0・`Suite StoreSmokeTests passed`）と `X61-report.md`（元の報告はリポジトリに含まれない）に依る。`$SCRATCH/x61/` のログはリポジトリ外のため照合していない。前提資料はカード §2・§4.1・§4.3–4.4・§5.2、[DESIGN §3](../DESIGN.md)、[1b の実装レビューと申し送り](PR-TCA1b-impl-review.md)、Core の `TestSystem.swift` と `TrialRunner.swift`。
 - 検算　tracked 差分 +192/−77 行、新規 2 ファイル 66 行・364 行。`StoreEffectTests.swift` の追従は 9 行（`snapshot()` の `try` 7 か所: 31・48・64・68・69・94・303 行、委譲 1 か所: 441 行、期待値変更 1 か所: 95 行）で、カード §5.2 行 240 の記録と一致。T08 は 8 テスト関数（うち 3 関数が 2 引数）。`public` 宣言は `Sources/StateCheckTCA` の 4 ファイルに 31 か所。`@unchecked Sendable`・`nonisolated(unsafe)` は 0 件。行番号は `nl -ba` による現ファイルのもの。
 
 ## 1. 正しさ — 合格（重大 0、軽微 1）

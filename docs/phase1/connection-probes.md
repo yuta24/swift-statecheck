@@ -11,12 +11,12 @@ macOS 27.2.1（26B131、arm64）、Xcode 27.2（27B52）、`xcrun swift --versio
 既定設定での `resolve` はユーザーキャッシュへの書き込み不可の警告 3 件と `sandbox_apply: Operation not permitted` で終了コード 1。以降は監査の設定を使い、下表の各コマンド末尾に `"${flags[@]}"` を付けて実行した。初回の設定でも同じ `--scratch-path` を指定した。[監査の検証結果](phase1-audit.md#検証の結果)
 
 ```sh
-cache_dir=/private/tmp/statecheck-x21-cache.wXq13W
+cache_dir="$TMPDIR/statecheck-x21-cache.wXq13W"
 export CLANG_MODULE_CACHE_PATH="$cache_dir/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$cache_dir/swift"
 export XDG_CACHE_HOME="$cache_dir/cache"
 flags=(--disable-sandbox
-       --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-p2
+       --scratch-path "$SCRATCH/build-p2"
        --cache-path "$cache_dir/cache" --config-path "$cache_dir/config"
        --security-path "$cache_dir/security")
 ```
@@ -26,7 +26,7 @@ flags=(--disable-sandbox
 | コマンド | 終了コード | 結果 |
 | --- | --- | --- |
 | `xcrun swift package --package-path Spikes/Phase2StoreProbe resolve` | 1 → 0 | カードの manifest ではルート依存が `wt-p2` と認識され、`swift-statecheck` が不明というエラーが 2 件。ローカル依存の名前を明示して再実行し、ネットワークから 14 pin を解決した。 |
-| `xcrun swift build --package-path Spikes/Phase2StoreProbe --build-tests` | 0（初回・再ビルド） | 所有ソース・テストに `warning:`・`error:` 0 行。初回ログは `/tmp/pr-p2-build.log`。時間と環境診断は I2。 |
+| `xcrun swift build --package-path Spikes/Phase2StoreProbe --build-tests` | 0（初回・再ビルド） | 所有ソース・テストに `warning:`・`error:` 0 行。初回ログは `$TMPDIR/pr-p2-build.log`。時間と環境診断は I2。 |
 | `xcrun swift test --package-path Spikes/Phase2StoreProbe --filter StoreProbeTests` | 0 | 8 件合格。 |
 | `xcrun swift test --package-path Spikes/Phase2StoreProbe --filter untrackedEffectIsMissedByTheBoundary` | 0 | I4 の一時テスト 1 件合格。確認後に一時コードを取り除いた。 |
 | `xcrun swift test --package-path Spikes/Phase2StoreProbe`（既定並列、2 回） | 両回 0 | 各回 8 件合格。 |
@@ -101,11 +101,11 @@ case .startUntrackedWork:
 
 基点は `main` の `b7047f301527f1f333633a05b0740e59690476d3`（旧 `63ca61a7418ef8cc0f5efe08278256fa3df269d51376ad9dd643a03723f3099a`）。`sw_vers`、`xcodebuild -version`、`xcrun swift --version`、`xcrun --sdk macosx --show-sdk-version`、`xcrun --sdk macosx --show-sdk-path` はすべて終了 0。ホストは arm64 の macOS 27.2.1（26B131）、Xcode 27.2（27B52）、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）、SDK は `MacOSX27.2.sdk`。Core・プローブ・プローブテストの Swift コンパイラ引数は `-target arm64-apple-macos14.0`、`-swift-version 6`。型検査とグラフ抽出では同じ配置先を `arm64-apple-macosx14.0` と指定した。
 
-最初の `xcrun swift build --build-tests` は終了 1。既定の SwiftPM の設定・セキュリティ・キャッシュに環境警告が 3 件出て、Clang のモジュールキャッシュの書き込みを拒否された。以下は監査と同じ一時キャッシュ設定での再実行。ログと実引数は `/private/tmp/statecheck-p3.WvLWqh` の `commands.log` と個別ログに保存した。
+最初の `xcrun swift build --build-tests` は終了 1。既定の SwiftPM の設定・セキュリティ・キャッシュに環境警告が 3 件出て、Clang のモジュールキャッシュの書き込みを拒否された。以下は監査と同じ一時キャッシュ設定での再実行。ログと実引数は `$TMPDIR/statecheck-p3.WvLWqh` の `commands.log` と個別ログに保存した。
 
 ```sh
-PROBE_CHECK=/private/tmp/statecheck-p3.WvLWqh
-PROBE_BUILD=/private/tmp/claude-501/s/737580278225/scratchpad/build-p3
+PROBE_CHECK="$TMPDIR/statecheck-p3.WvLWqh"
+PROBE_BUILD="$SCRATCH/build-p3"
 export CLANG_MODULE_CACHE_PATH="$PROBE_CHECK/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$PROBE_CHECK/swift"
 export XDG_CACHE_HOME="$PROBE_CHECK/cache"

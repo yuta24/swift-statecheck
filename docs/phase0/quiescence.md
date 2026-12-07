@@ -44,14 +44,16 @@ CONCEPT.md §9 の暫定定義は、**状態に影響する処理の起動・終
 
 ### 実行環境とコマンド
 
-`Spikes/Quiescence/` で実行。ホストは macOS 27.2.1、`xcodebuild -version` は Xcode 27.2 (27B52)、`xcrun swift --version` は Apple Swift 6.4.2。パッケージは tools-version 6.2、配置先 macOS 14.0、Swift 6 language mode、外部依存なし。今回のビルド出力は `/private/tmp` に置いた。
+一時ディレクトリの表記は [検証記録のパス表記](../README.md) を参照。
+
+`Spikes/Quiescence/` で実行。ホストは macOS 27.2.1、`xcodebuild -version` は Xcode 27.2 (27B52)、`xcrun swift --version` は Apple Swift 6.4.2。パッケージは tools-version 6.2、配置先 macOS 14.0、Swift 6 language mode、外部依存なし。今回のビルド出力は `$TMPDIR` に置いた。
 
 | コマンド | 結果 |
 | --- | --- |
-| `xcrun swift test --scratch-path /private/tmp/quiescence-followup-normal --filter replacingSearchKeepsCancelledEffectRunningUntilItExits` | 修正前は終了コード1。走行中の一覧に A が欠落。キャンセル経路の変更後は終了コード0 |
-| `xcrun swift build --scratch-path /private/tmp/quiescence-followup-normal` | 終了コード0、警告なし |
-| `xcrun swift test --scratch-path /private/tmp/quiescence-followup-normal` | 終了コード0、警告なし。Swift Testing 13テスト（引数展開後21ケース）成功 |
-| `xcrun swift test --scratch-path /private/tmp/quiescence-followup-tsan --sanitize=thread -Xswiftc -sanitize=thread` | 終了コード0、警告なし。13テスト成功、Thread Sanitizer の報告なし |
+| `xcrun swift test --scratch-path "$TMPDIR/quiescence-followup-normal" --filter replacingSearchKeepsCancelledEffectRunningUntilItExits` | 修正前は終了コード1。走行中の一覧に A が欠落。キャンセル経路の変更後は終了コード0 |
+| `xcrun swift build --scratch-path "$TMPDIR/quiescence-followup-normal"` | 終了コード0、警告なし |
+| `xcrun swift test --scratch-path "$TMPDIR/quiescence-followup-normal"` | 終了コード0、警告なし。Swift Testing 13テスト（引数展開後21ケース）成功 |
+| `xcrun swift test --scratch-path "$TMPDIR/quiescence-followup-tsan" --sanitize=thread -Xswiftc -sanitize=thread` | 終了コード0、警告なし。13テスト成功、Thread Sanitizer の報告なし |
 
 初回 PoC で試したサンドボックスと Thread Sanitizer のオプションは次のとおり。
 

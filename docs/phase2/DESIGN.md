@@ -87,7 +87,7 @@ Phase 0 は `file://` の Git fixture で、無効時の fetch・pin・チェッ
 
 #### 2.1.1 ルートでの実測（X34）
 
-Xcode 27.2（27B52）、Apple Swift 6.4.2（arm64 macOS）、tools-version 6.2。`/private/tmp/claude-501/s/737580278225/scratchpad/x34` に用意した `off` と `on` は同一内容の独立したルートパッケージ。ルートの `CoreStub`、`AdapterStub`、`AdapterStubTests` と、`../TCAStub` を指す `.package(path:)` だけを使った。既定は空で、Core・TCA 相当の依存辺とテストからアダプターへの依存辺を `.when(traits: ["TCA"])` で囲った。ネットワークは使用していない。
+Xcode 27.2（27B52）、Apple Swift 6.4.2（arm64 macOS）、tools-version 6.2。`$SCRATCH/x34` に用意した `off` と `on` は同一内容の独立したルートパッケージ。ルートの `CoreStub`、`AdapterStub`、`AdapterStubTests` と、`../TCAStub` を指す `.package(path:)` だけを使った。既定は空で、Core・TCA 相当の依存辺とテストからアダプターへの依存辺を `.when(traits: ["TCA"])` で囲った。ネットワークは使用していない。
 
 ```swift
 // Sources/AdapterStub/AdapterStub.swift
@@ -121,7 +121,7 @@ import Testing
 
 ```text
 .
-└── tcastub</private/tmp/claude-501/s/737580278225/scratchpad/x34/TCAStub@unspecified>(traits: default)
+└── tcastub<$SCRATCH/x34/TCAStub@unspecified>(traits: default)
 ```
 
 版を指定する resolve は別のルート `pin` で、Phase 0 の `Heavy.git`（タグ `1.0.0`）のコピーを `file://` で参照して確認した。同じ共通オプションで、クリーンな状態からの `xcrun swift package --traits TCA resolve heavy --version 1.0.0` は `error: dependency 'heavy' was not found`。`xcrun swift package --traits TCA resolve` で先に全体を解決すると、続く版指定は成功し、`Package.resolved` に `heavy` の `1.0.0` が入った。その lockfile を残して各パスを新規にした `xcrun swift package show-dependencies --format json` を trait 指定なしで実行すると、グラフの `dependencies` は空でも `Heavy.git` の fetch・チェックアウトが発生し、pin は残った。T15 では実 TCA の構成を分けて解決と pin を検査する。
@@ -137,10 +137,10 @@ import Testing
 
 #### 2.2.1 TCA 1.26.0 と 1.26.2 のローカル比較（X35）
 
-`/private/tmp/claude-501/s/737580278225/scratchpad/build-p2/checkouts/swift-composable-architecture` のローカルタグ 1.26.0（`e2fa1df6cd9eec6fa6314aa20513e47da576f24e`）と 1.26.2（`377da4061db10d26337a71bb279c506bb951f50f`）をネットワークなしで比較した。X37 で同じチェックアウトから以下を実行し、比較結果を再確認した。
+`$SCRATCH/build-p2/checkouts/swift-composable-architecture` のローカルタグ 1.26.0（`e2fa1df6cd9eec6fa6314aa20513e47da576f24e`）と 1.26.2（`377da4061db10d26337a71bb279c506bb951f50f`）をネットワークなしで比較した。X37 で同じチェックアウトから以下を実行し、比較結果を再確認した。
 
 ```sh
-cd /private/tmp/claude-501/s/737580278225/scratchpad/build-p2/checkouts/swift-composable-architecture
+cd "$SCRATCH/build-p2/checkouts/swift-composable-architecture"
 export GIT_NO_LAZY_FETCH=1
 git rev-parse '1.26.0^{commit}' '1.26.2^{commit}'
 git --no-pager diff --no-ext-diff --no-textconv --exit-code 1.26.0 1.26.2 -- \

@@ -99,11 +99,11 @@
 
 環境: `xcrun swift --version` → Apple Swift 6.4.2（swiftlang-6.4.2.1.9）、`arm64-apple-macosx27.2.0`。PATH の swiftly 6.3.3 は使っていない。
 
-- `xcrun swift test --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-r1 --filter ChoicesTests`
+- `xcrun swift test --scratch-path "$SCRATCH/build-r1" --filter ChoicesTests`
   - 結果: `Test run with 14 tests in 1 suite passed`、終了コード 0。
-- `xcrun swift test --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-r1`（全テスト）
+- `xcrun swift test --scratch-path "$SCRATCH/build-r1"`（全テスト）
   - 結果: 終了コード 0。`Test run with 61 tests in 4 suites passed`（ChoicesTests、SpecificationTests: PR-2、SystemTests、T8: Core dependencies）。XCTest は 0 件。ログ中の `warning:` は 0 件。ただし、このときのビルドは直前のフィルター実行の差分ビルドだった。初回ビルドの警告は、出力の末尾しか見ていないので確認していない。
-- **SplitMix64 の一致。** VerticalSlice の `Choices.swift:1-11` を `sed` で取り出して型名だけを変え、PR-1 の `SplitMix64.swift` と同じ実行ファイルにリンクして比べた（`xcrun swiftc -O -swift-version 6 slice.swift pr1.swift main.swift`、作業ディレクトリは `/private/tmp/claude-501/s/110736219326/scratchpad/r1check`）。
+- **SplitMix64 の一致。** VerticalSlice の `Choices.swift:1-11` を `sed` で取り出して型名だけを変え、PR-1 の `SplitMix64.swift` と同じ実行ファイルにリンクして比べた（`xcrun swiftc -O -swift-version 6 slice.swift pr1.swift main.swift`、作業ディレクトリは `$SCRATCH/r1check`）。
   - 比べた seed: 0、1、9、`UInt64.max`、`UInt64.max - 1`、`0x9e3779b97f4a7c15` と、擬似乱数の seed 2,000 個。各 200 出力。
   - 結果: `prng seeds=2006 mismatches=0`。テストの固定ベクトル（`PR1ChoicesTests.swift:9-13`）も、同じ実装から得られる値。
 - **`multiplyHigh/1` の写像。** 同じスクリプトで `UInt128` の参照値 `(x·(m+1)) >> 64` と比べた。

@@ -65,7 +65,7 @@ Phase 2 は、対応する Effect の範囲を明示すれば Store ベースの
 - 指定のクリーンビルドをリポジトリルートから実行し、終了コード 0、警告・エラー 0、3.70 秒。マニフェストは tools-version 6.2、`swiftLanguageModes: [.v6]`（スケッチの Package.swift L1–2・L25）。
 
   ```sh
-  s=/tmp/statecheck-task-j.cdGvtz
+  s="$TMPDIR/statecheck-task-j.cdGvtz"
   export CLANG_MODULE_CACHE_PATH="$s/clang"
   xcrun swift build --build-tests --disable-sandbox \
     --package-path Spikes/Phase1APISketch --scratch-path "$s/sketch-verified" \
@@ -73,7 +73,7 @@ Phase 2 は、対応する Effect の範囲を明示すれば Store ベースの
   ```
 
 - 同じパス指定で `xcrun swift test --disable-sandbox --package-path Spikes/Phase1APISketch` を実行。終了コード 0、Cart の 3 件とも `.disabled` によりスキップ。
-- `xcrun swift test --disable-sandbox --package-path Spikes/VerticalSlice` と `xcrun swift test --disable-sandbox --package-path Spikes/Quiescence` を、ビルド・キャッシュ・設定・セキュリティの各パスをそれぞれ `/tmp` に指定して実行。VerticalSlice は 11 件、Quiescence は 13 件が合格し、警告・エラー 0。
+- `xcrun swift test --disable-sandbox --package-path Spikes/VerticalSlice` と `xcrun swift test --disable-sandbox --package-path Spikes/Quiescence` を、ビルド・キャッシュ・設定・セキュリティの各パスをそれぞれ `$TMPDIR` に指定して実行。VerticalSlice は 11 件、Quiescence は 13 件が合格し、警告・エラー 0。
 - `xcrun swift test --disable-sandbox --package-path "$s/slice-sweep" --scratch-path "$s/slice-sweep-build" --cache-path "$s/cache-sweep" --config-path "$s/config-sweep" --security-path "$s/security-sweep" --filter taskJSweep` を実行。VerticalSlice の一時コピーで seed 0〜199 の 200 件すべてが違反を検出し、候補上限 200 では 4 手 177 件、5 手 7 件、6 手 11 件、7 手 2 件、8 手 1 件、10 手 2 件。未到達 23 件中 8 件が予算を使い切り、上限を 5,000 に上げても 21 件が未到達。seed 9 は 49 候補で 5 手に固定され、`[0,1,0,0,0,1,1,0,0,1,0,0]` の第 3 ステップを削除し続く最初の完了の添字を 1 にすると、同じ仕様 ID の 4 手の違反を再現した。
 - `xcrun swiftc -swift-version 6 -module-cache-path "$s/probe-cache" -typecheck -I "$module" "$s/ActorPayload.swift"` を実行（`module` は指定ビルドが生成した StateCheckCore モジュールのディレクトリ）。終了コード 1、スケッチの `Gen` が非 `Sendable` State を捕捉できず、`TraceCodec` が MainActor プロパティを読めないことを確認した。両クロージャを `@MainActor @Sendable` にした独立の縮約例 `ActorPayloadIsolated.swift` は同じ Swift 6 型検査で終了コード 0。
 - `xcrun swiftc -swift-version 6 -module-cache-path "$s/probe-cache" -parse-as-library "$s/Boundary.swift" -o "$s/boundary" && "$s/boundary"` は終了コード 0、`classifiedAt=0 snapshot=1`。同じ MainActor 上で `awaitBoundary` の判定後に意図的に中断し、戻った直後に同期で読んだ状態が判定時と違う適合形を再現した。

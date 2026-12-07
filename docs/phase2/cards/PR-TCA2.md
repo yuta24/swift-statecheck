@@ -152,7 +152,7 @@ TCA 1.26.0・1.26.2 の各セルで、実 Store と `ReducerSystem` の外部列
 
 有効セルはカード指定の Core 依存グラフ検査 1 件を除外。各版で TCA は 31 関数／46 ケース、2a は 4 関数／6 ケース、`SendCancellationTests` の別実行は 5 関数／7 ケース。全セルの既知 issue 6 件は従来どおり。両版とも T14 陽性対照が診断 1 件を捕捉し、通常 Store の予期しない issue は 0。基点との差は Core 663 シンボル／986 関係、Testing 7／8（Core 拡張 2／2）、StateCheckTCA 両版各 45／67 の全グラフで 0。TCA 版間差も 0。ルートの `Package.resolved` は前後とも存在しなかった。
 
-§3.2・§3.3 に記載済みの DESIGN との差の範囲で受け入れ条件を満たした。Swift 6.4.2 のマクロ展開で Core の `Observation` 型が `Observation` モジュール名と競合するため、fixture は Core の使用宣言を選択 import した。2a の停止条件は該当せず、2b に進める。CI は PR-TCA1c の 6 ジョブ成功を基点とし、X69 の検証はローカルで実施。報告は `/private/tmp/claude-501/s/737580278225/scratchpad/logs/X69-report.md`、生ログ・再現スクリプト・symbolgraph は同 scratchpad の `x69/`。
+§3.2・§3.3 に記載済みの DESIGN との差の範囲で受け入れ条件を満たした。Swift 6.4.2 のマクロ展開で Core の `Observation` 型が `Observation` モジュール名と競合するため、fixture は Core の使用宣言を選択 import した。2a の停止条件は該当せず、2b に進める。CI は PR-TCA1c の 6 ジョブ成功を基点とし、X69 の検証はローカルで実施。報告は `$SCRATCH/logs/X69-report.md`、生ログ・再現スクリプト・symbolgraph は `$SCRATCH/x69/`。
 
 **2b への申し送り。** `StoreInputFixture.Run` の観測記録は `trials.last` に書き込むため、逐次試行専用。T12 の並行試行では試行ごとに観測記録を持たせる。
 
@@ -175,14 +175,14 @@ TCA 1.26.0・1.26.2 の各セルで、実 Store と `ReducerSystem` の外部列
 
 X73 は並列 TSan で既存 T03・T10 が壁時計の観測予算（2 秒）を超え、§5.1 の停止条件として作業を止めた。両版で T08、1.26.2 では T07 も失敗した。基点 `836d6ea`（旧 `6ef87ac`）のテストに差し替えて同じ構成を再ビルドすると、1.26.0 は T03 で 8 件、1.26.2 は T03・T10 で 11 件のアサーション失敗が観測予算切れに伴って再現した。1.26.2 で T03 だけを選んだ TSan 実行は 2 ケースとも通過した。基点の再現も含め、並列 TSan の競合診断は 0 件だった。
 
-ユーザーの判断に従い、オーケストレーターが 2026-12-07 に `x73/verify-serial.sh` で TSan の TCA suite を版ごとに 1 回再試行した。テストの検査は維持し、TSan のテストコマンドに `--no-parallel` を指定した。生ログは各版の `x73/<版>/tsan-serial.log`。
+ユーザーの判断に従い、オーケストレーターが 2026-12-07 に `$SCRATCH/x73/verify-serial.sh` で TSan の TCA suite を版ごとに 1 回再試行した。テストの検査は維持し、TSan のテストコマンドに `--no-parallel` を指定した。生ログは各版の `$SCRATCH/x73/<版>/tsan-serial.log`。
 
 | TCA | 直列 TSan | Swift Testing | 壁時計（ビルド込み） |
 | --- | --- | --- | ---: |
 | 1.26.0 | exit 0、失敗 0、TSan 診断 0 | 8 suite、36 テスト合格、3.930 秒 | 63.95 秒 |
 | 1.26.2 | exit 0、失敗 0、TSan 診断 0 | 8 suite、36 テスト合格、4.032 秒 | 63.88 秒 |
 
-Stability は trait 有効の反復・TSan を別の版別 matrix に分ける。`tca-repeat` は既定の Swift Testing 並列で全テストを 10 回実行し、`tca-thread-sanitizer` は別の scratch で TCA suite を各版 1 回直列実行する。§6.3 の TSan 手順を使う場合も、そのテストコマンドに限り `--no-parallel` を指定する。各ジョブは 30 分、テストの実行ステップは 25 分。ローカルの依存準備と製品 build は版順に 32.11／35.29 秒、通常の全検査を経た 10 回までの合計は約 4.7／5.2 分。X73 の並列 TSan は依存準備 8.53／5.58 秒、build 37.10／36.31 秒、依存準備込みの全体 79.33／72.75 秒だった。既存 Stability の実測 6 分／8 分と通常 TCA CI の約 3.5 分を踏まえ、依存取得と runner の遅延に余裕を取り、ジョブ上限まで 5 分を artifact 保存用に残した。版、構成、取得済み lockfile、途中のログを失敗時にも保存する。workflow の YAML・Bash と失敗伝播はローカルで検証し、GitHub Actions 上での実行は未確認。通常反復の各回、TSan、再現は scratchpad の `x73/`、報告は `logs/X73-report.md` と `logs/X74-report.md`。 [Stability](../../../.github/workflows/stability.yml)
+Stability は trait 有効の反復・TSan を別の版別 matrix に分ける。`tca-repeat` は既定の Swift Testing 並列で全テストを 10 回実行し、`tca-thread-sanitizer` は別の scratch で TCA suite を各版 1 回直列実行する。§6.3 の TSan 手順を使う場合も、そのテストコマンドに限り `--no-parallel` を指定する。各ジョブは 30 分、テストの実行ステップは 25 分。ローカルの依存準備と製品 build は版順に 32.11／35.29 秒、通常の全検査を経た 10 回までの合計は約 4.7／5.2 分。X73 の並列 TSan は依存準備 8.53／5.58 秒、build 37.10／36.31 秒、依存準備込みの全体 79.33／72.75 秒だった。既存 Stability の実測 6 分／8 分と通常 TCA CI の約 3.5 分を踏まえ、依存取得と runner の遅延に余裕を取り、ジョブ上限まで 5 分を artifact 保存用に残した。版、構成、取得済み lockfile、途中のログを失敗時にも保存する。workflow の YAML・Bash と失敗伝播はローカルで検証し、GitHub Actions 上での実行は未確認。通常反復の各回、TSan、再現は `$SCRATCH/x73/`、報告は `$SCRATCH/logs/X73-report.md` と `$SCRATCH/logs/X74-report.md`。 [Stability](../../../.github/workflows/stability.yml)
 
 X73 時点の Swift と workflow は計 727 行。対照の個別検査、失敗経路の Task 回収、pin と途中ログ保存を含めて見積もりを超えた。同期キーは Swift 6.4.2 の警告回避のため同型の `(())` 表記を使った。
 

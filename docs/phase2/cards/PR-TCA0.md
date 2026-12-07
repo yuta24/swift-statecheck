@@ -244,7 +244,7 @@ spm "$CHECK/api-after" "$OFF" package dump-symbol-graph --minimum-access-level p
 
 OS・`TCA_VERSION` ごとに新しい Bash を用意し、同じシェルで §6 冒頭の前置きに続けて実行する。§6.1 の実行は不要。CI は §3.3 の `CHECK` と `TCA_VERSION` を使う。GitHub からの TCA・推移依存の取得、必要に応じた SwiftSyntax のアーティファクト取得にはネットワークが要る。保存済み lockfile を使う strict ビルドも checkout やバイナリが未取得ならネットワークを使う。
 
-同じ `--traits TCA` で全体を resolve してから版を指定する。クリーンな状態からの版指定だけでは X34 のダミーで依存が見つからなかった。X40 では Apple Swift 6.4.2（arm64 macOS）で、`file://` の小さな Git 依存 `dep` に別コミットのタグ 1.26.0・1.26.2・1.26.3 を付けた。tools-version 6.2、`from: "1.26.0"`、既定無効の `TCA` trait と条件付き依存を使う独立ルートを 2 つ作り、それぞれ全体 resolve が 1.26.3 を選んだ後、`swift package --traits TCA resolve dep --version <版>` が終了コード 0 で 1.26.0 / 1.26.2 の各タグの revision へ pin を下げた。Git の通信プロトコルは `file` に限定した。証跡は `/private/tmp/claude-501/s/737580278225/scratchpad/x40/probe.log`。実 TCA・推移依存と Linux は I3 で確認する。
+同じ `--traits TCA` で全体を resolve してから版を指定する。クリーンな状態からの版指定だけでは X34 のダミーで依存が見つからなかった。X40 では Apple Swift 6.4.2（arm64 macOS）で、`file://` の小さな Git 依存 `dep` に別コミットのタグ 1.26.0・1.26.2・1.26.3 を付けた。tools-version 6.2、`from: "1.26.0"`、既定無効の `TCA` trait と条件付き依存を使う独立ルートを 2 つ作り、それぞれ全体 resolve が 1.26.3 を選んだ後、`swift package --traits TCA resolve dep --version <版>` が終了コード 0 で 1.26.0 / 1.26.2 の各タグの revision へ pin を下げた。Git の通信プロトコルは `file` に限定した。証跡は `$SCRATCH/x40/probe.log`。実 TCA・推移依存と Linux は I3 で確認する。
 
 ```bash
 TCA_VERSION="${TCA_VERSION:-1.26.0}"  # 別セルでは実行前に 1.26.2 を設定

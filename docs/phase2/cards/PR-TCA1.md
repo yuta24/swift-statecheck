@@ -227,7 +227,7 @@ xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library -c \
 
 ### 5.2 実装時の記録欄
 
-X49 のコマンド、ログ、版別の全 pin は `/private/tmp/claude-501/s/737580278225/scratchpad/x48/x49` に保存した。以下の `$X49` はこのディレクトリ。ホストは macOS 27.2.1 arm64（26B131）。必須セルは Xcode 27.2（27B52）、Swift 6.4.2、macOS／iOS Simulator SDK 27.2。対照は Xcode 26.2（17C52）、Swift 6.2.3、macOS SDK 26.2。
+X49 のコマンド、ログ、版別の全 pin は `$SCRATCH/x48/x49` に保存した。以下の `$X49` はこのディレクトリ。ホストは macOS 27.2.1 arm64（26B131）。必須セルは Xcode 27.2（27B52）、Swift 6.4.2、macOS／iOS Simulator SDK 27.2。対照は Xcode 26.2（17C52）、Swift 6.2.3、macOS SDK 26.2。
 
 | 担当 | 結果 | 記録項目 |
 | --- | --- | --- |
@@ -257,7 +257,7 @@ X49 のコマンド、ログ、版別の全 pin は `/private/tmp/claude-501/s/7
 
 **X53 の送信口と計測点。** `unattributedEffect` の宣言、終了済みの送信口の `invalidEffectSender`、外部 Action の `externalActionFromEffect` を区別。同期・非同期とも外部 Action の許可と reducer 到着は各 0 件。二つのゲートを直接 await する本体は二番目を解放して戻るまで同じ ID が残る。生成、入口、出口、配送許可、reducer 到着を内部で計測する。開始前に逃げた Task の一般的な検出は Phase 3 の課題とする。終了手順と依存隔離は 1c の担当。
 
-X53 のコマンド、版別の pin・診断、Linux 実行環境の確認結果は `/private/tmp/claude-501/s/737580278225/scratchpad/logs/X53-report.md`、生ログと再現スクリプトはその隣の `../x53/` に保存した。
+X53 のコマンド、版別の pin・診断、Linux 実行環境の確認結果は `$SCRATCH/logs/X53-report.md`、生ログと再現スクリプトはその隣の `../x53/` に保存した。
 
 Swift 6.4.2 の有効 2 セルは X49・X51 とも通常の T14 とテスト実行の警告 0。
 X49 の SwiftPM ユーザーキャッシュ DB 書き込み診断は解決・版固定・strict グラフで各 2 行、有効側のビルド・一覧・テストで各 4 行（いずれも版ごと）。詳細ビルドの manifest 起動表示は 1.26.0 で 16 行、1.26.2 で 15 行。X51 の strict グラフでは `--skip-update` の非推奨警告が各 1 行。検証コマンドは終了 0、pin は一致。ネットワークの利用範囲は依存取得。

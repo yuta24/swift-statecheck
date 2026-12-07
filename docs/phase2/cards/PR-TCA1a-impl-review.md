@@ -67,7 +67,7 @@
 - 修正案: 235 行を「**調べた 3 形（有限検索・`cancelInFlight`・親子 1 組の `Scope`）を移行する範囲では**、初回の契約に U2.5 (b) を加える根拠は生じなかった。`ifLet`／`forEach`／`.merge`／明示的な `.cancel(id:)` と、既存合成を無改修で透過追跡する要件は未検証（257 行）」に。
 
 **中程度 2. T11 試作の固定ソースと差分が §5.2 に無く、参照先が一時領域だけ**（230 行、250 行）。
-- 根拠: カード §2（36 行）は「結果と再現に必要なソースや差分を §5 に記録する」と要求するが、§5.2 にあるのは `$X49`（`/private/tmp/claude-501/.../x48/x49`）の説明と `probe.sh` の実行名だけ。`probe/` の固定ソース、`probe/*.diff`、`MigrationTests/IsolationTests.swift` の中身はカードに無い。`/private/tmp/claude-501/...` はセッション用の一時領域で、消えると 1b が T11 の採用形を再確認できない。
+- 根拠: カード §2（36 行）は「結果と再現に必要なソースや差分を §5 に記録する」と要求するが、§5.2 にあるのは `$X49`（`$SCRATCH/x48/x49`）の説明と `probe.sh` の実行名だけ。`probe/` の固定ソース、`probe/*.diff`、`MigrationTests/IsolationTests.swift` の中身はカードに無い。`$SCRATCH` はセッション用の一時領域で、消えると 1b が T11 の採用形を再確認できない。
 - 修正案: 1a のコミット前に、(a) 試作の固定ソースと対照差分をリポジトリ内（例: `docs/phase2/cards/PR-TCA1-probe/` か既存の `Spikes/` 配下）へ移してカードから相対リンクする、または (b) 主要な遷移・fixture・`Package.swift` の追加ターゲット定義と差分を §5.2 に直接貼る。少なくとも「一時領域のみ」を「未記録」と明示しない限り、§2 の要求は満たしていない。
 
 **軽微 1. 「295 件合格」「297 件合格」の内訳**（240 行）。ログの実体は「検出 295（既知 issue 6、計測用 skip 5）」「実行 297（既知 issue 6）」。カード §4.4 は件数と出所の記録を求めているので、「合格」ではなく「検出／実行」と内訳を書く方が正確。
@@ -119,7 +119,7 @@
 | §3 の 3 か所 | 1a の所有範囲、基点と同じ manifest、再エクスポート経由の reporter とファイル内 fixture に記述を揃えた。 |
 | §4 | コンパイラと SDK を交差させた。`-emit-sil` では Swift 6.4.2 でも SDK 26.2 で同じ診断が出た。Swift 6.2.3 と SDK 27.2 の組み合わせは標準ライブラリの読み込みで止まり、逆方向の切り分けは未確定と記録した。 |
 
-コマンド、結果、ログの場所は `/private/tmp/claude-501/s/737580278225/scratchpad/logs/X51-report.md` に記録した。
+コマンド、結果、ログの場所は `$SCRATCH/logs/X51-report.md` に記録した。
 
 ## 対応の確認（Pi GLM）
 
@@ -151,7 +151,7 @@ X51 の対応を 4 点から確認した。重大・中程度の指摘はなく�
 - README の手順は copy → 版別 lockfile 配置 → strict `swift test --only-use-versions-from-resolved-file` → lockfile `cmp` → iOS Simulator 向け `swift build --build-tests` で完結し、依存源はリポジトリ内と Xcode の SDK のみ。
 - ルートの `Package.swift` には影響しない（独立パッケージ。X51 の `scope.sh` が `Package.swift`・`Package.resolved`・`Sources` の基点との差分 0 を確認済み。オーケストレーターが trait 無効のビルド・テストも確認済み）。
 - §5.2:262 からの相対リンク `../../../Spikes/Phase2T11Migration/README.md` は正しい。README からの逆リンク `../../docs/phase2/cards/PR-TCA1.md#52-実装時の記録欄` も正しい。
-- 一時領域への参照は `README.md:19` の `mktemp -d /private/tmp/phase2-t11.XXXXXX` のみで、これは再現手順自身が作る作業ディレクトリであり、消失済みの X49・X51 領域への依存ではない。`Diffs/`・`Sources/`・`Tests/` には `/tmp` 参照が無い。§5.2:230 の `$X49`（`/private/tmp/claude-501/…`）は §2:36 が許す「計測用のスクリプトとログ」の保存場所の記録で、固定ソースは移設済み。矛盾なし。
+- 一時領域への参照は `README.md:19` の `mktemp -d "${TMPDIR:-/tmp}/phase2-t11.XXXXXX"` のみで、これは再現手順自身が作る作業ディレクトリであり、消失済みの X49・X51 領域への依存ではない。`Diffs/`・`Sources/`・`Tests/` には一時領域のパスへの参照が無い。§5.2:230 の `$X49`（`$SCRATCH/x48/x49`）は §2:36 が許す「計測用のスクリプトとログ」の保存場所の記録で、固定ソースは移設済み。矛盾なし。
 - **軽微 1.** README の iOS Simulator 手順（43–48 行付近）が前ブロックのシェル変数 `$case_dir`・`$version` に依存する。`for` ループ終了後の `case_dir` は 1.26.2 のケースしか指さないため、1.26.0 の iOS ビルドをこの 2 コマンドだけで再現するには変数の再設定が要る。修正案: iOS 手順に `version` と `case_dir` の設定例（例: `version=1.26.0`、`case_dir="$work/1.26.0"`）を 1 行ずつ足す。
 - **軽微 2.** README の再現コマンドに `--disable-sandbox` が無い。X51 の検証では付けて実行しており、この環境では SwiftPM のサンドボックスが動かない。修正案: README に 1 行注記するか、コマンド例に `--disable-sandbox` を入れる（環境依存の注記として）。
 
@@ -163,7 +163,7 @@ X51 の対応を 4 点から確認した。重大・中程度の指摘はなく�
 
 1. ビルド・テストは実行していない（指示どおり）。T14 の実行結果は X51 のログとオーケストレーターの確認に依る。
 2. README の再現手順は読解のみで、実行はしていない。スパイクのテスト実行結果は X51 の報告に依る。
-3. TCA の行番号は手元に残る 1.26.0・1.26.2 の checkout（`/private/tmp/claude-501/…/x41`・`x48` 配下）で確認した。git タグとの照合は当該 checkout の `git rev-parse HEAD`（X51 の報告の revision と一致）まで。
+3. TCA の行番号は手元に残る 1.26.0・1.26.2 の checkout（`$SCRATCH/x41`・`$SCRATCH/x48` 配下）で確認した。git タグとの照合は当該 checkout の `git rev-parse HEAD`（X51 の報告の revision と一致）まで。
 
 **指摘の集計** 重大 0・中程度 0・軽微 2（`README.md` の iOS 手順の変数依存、`--disable-sandbox` 未記載）・注記 2（README:19 の `mktemp` は自己完結、§2:36 の「§5.2 に記録」はリンクで充足）。コミット前の修正は不要で、軽微 2 点は PR-TCA3 の README 整備時に合わせてよい。
 

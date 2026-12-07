@@ -1,6 +1,6 @@
 # C90 — TCA アダプター精査（C77）の中程度 2 件の再現
 
-対象は HEAD `ff47666`（旧 `2e7c69a`）。作業中に main は `a304367`（旧 `1481a72`）に進んだが、これはカードと調査文書だけのコミットで、`Sources/` と `docs/phase2/DESIGN.md` は変わっていない。C77 が読んだ `836d6ea`（旧 `6ef87ac`）とも、`Sources/` と DESIGN に差分はない。TCA は 1.26.2（`package/Package.resolved` の pin。依存はキャッシュから解決し、ネットワークは使っていない）。テストは `/private/tmp/claude-501/s/737580278225/scratchpad/x83/package/` のコピーにだけ置いた。リポジトリは変更していない（`git status` は実行前と同じ。直下に `Package.resolved` はない）。
+対象は HEAD `ff47666`（旧 `2e7c69a`）。作業中に main は `a304367`（旧 `1481a72`）に進んだが、これはカードと調査文書だけのコミットで、`Sources/` と `docs/phase2/DESIGN.md` は変わっていない。C77 が読んだ `836d6ea`（旧 `6ef87ac`）とも、`Sources/` と DESIGN に差分はない。TCA は 1.26.2（`package/Package.resolved` の pin。依存はキャッシュから解決し、ネットワークは使っていない）。テストは `$SCRATCH/x83/package/` のコピーにだけ置いた。リポジトリは変更していない（`git status` は実行前と同じ。直下に `Package.resolved` はない）。
 
 ## 0. 結論
 
@@ -37,13 +37,13 @@
 ## 2. 実行コマンドと出力
 
 ```bash
-cd /private/tmp/claude-501/s/737580278225/scratchpad/x83
+cd "$SCRATCH/x83"
 bash verify.sh test --filter 'X83'      # verify.sh に実行権がないので bash で起動
 # = xcrun swift test --package-path package --disable-sandbox --scratch-path run/build \
 #     --cache-path run/cache --config-path run/config --security-path run/security \
 #     --only-use-versions-from-resolved-file --traits TCA --filter X83
 ```
-ログ：`/private/tmp/claude-501/s/737580278225/scratchpad/x83/c90-test.log`（Probe の 3 件のみ）、`c90-test2.log`、`c90-test3.log`（全部入り。exit 0、`Test run with 5 tests in 2 suites passed`）。
+ログ：`$SCRATCH/x83/c90-test.log`（Probe の 3 件のみ）、`c90-test2.log`、`c90-test3.log`（全部入り。exit 0、`Test run with 5 tests in 2 suites passed`）。
 
 ### 2.1 Probe 版（C77 の筋道どおり）
 表示を短くするため、型名の接頭辞は省いた。

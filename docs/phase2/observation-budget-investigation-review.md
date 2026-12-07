@@ -3,7 +3,7 @@
 対象: `docs/phase2/observation-budget-investigation.md`（C78、未コミット）。検証者は Pi（G82）。ビルドとテストは実行していない。方法は次のとおり。
 
 - 文書が挙げるファイル:行を、リポジトリの実コードと `nl -ba` の行番号で照合した（Sources・Tests・docs/phase1・phase2 の DESIGN、cards/PR-TCA1・PR-TCA2）。Sources と Tests は `git status` で未変更（HEAD `836d6ea`（旧 `6ef87ac`）と同じ）なので、行番号はそのまま当てはまる。
-- X73 のログ（`/private/tmp/claude-501/s/737580278225/scratchpad/x73/`）の該当行を読んだ。`tsan.log` の 283・292–300・309・314–330・454–465・583–606・614、`tsan-serial.log`（両版の末尾と :179–200）、`tsan-focused-T03.log:26–30`、`repeat-1.log` を確認した。
+- X73 のログ（`$SCRATCH/x73/`）の該当行を読んだ。`tsan.log` の 283・292–300・309・314–330・454–465・583–606・614、`tsan-serial.log`（両版の末尾と :179–200）、`tsan-focused-T03.log:26–30`、`repeat-1.log` を確認した。
 - 文書が「推測」とした TCA の `.run` の両版同一性は、依存キャッシュの git リポジトリ（`~/Library/Caches/org.swift.swiftpm/repositories/swift-composable-architecture-0fbbcc21`）で `git diff --stat 1.26.0 1.26.2 -- Sources/ComposableArchitecture` を実行して確かめた（オーケストレーターの許可済みの手順）。
 
 ## 1. 結論

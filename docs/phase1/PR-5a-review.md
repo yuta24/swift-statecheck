@@ -37,15 +37,15 @@ SyncSearch は添字と序数の両 Action 形式を持ち、各バリアント�
 
 ```sh
 xcrun swift --version
-export CLANG_MODULE_CACHE_PATH=/tmp/statecheck-r5a-clang-module-cache
-xcrun swift test --disable-sandbox --scratch-path /tmp/statecheck-r5a-scratch \
-  --cache-path /tmp/statecheck-r5a-cache --config-path /tmp/statecheck-r5a-config \
-  --security-path /tmp/statecheck-r5a-security --filter FixtureTests \
-  > /tmp/statecheck-r5a-fixture-tests.log 2>&1
-xcrun swift test --disable-sandbox --scratch-path /tmp/statecheck-r5a-scratch \
-  --cache-path /tmp/statecheck-r5a-cache --config-path /tmp/statecheck-r5a-config \
-  --security-path /tmp/statecheck-r5a-security \
-  > /tmp/statecheck-r5a-all-tests.log 2>&1
+export CLANG_MODULE_CACHE_PATH="$TMPDIR/statecheck-r5a-clang-module-cache"
+xcrun swift test --disable-sandbox --scratch-path "$TMPDIR/statecheck-r5a-scratch" \
+  --cache-path "$TMPDIR/statecheck-r5a-cache" --config-path "$TMPDIR/statecheck-r5a-config" \
+  --security-path "$TMPDIR/statecheck-r5a-security" --filter FixtureTests \
+  > "$TMPDIR/statecheck-r5a-fixture-tests.log" 2>&1
+xcrun swift test --disable-sandbox --scratch-path "$TMPDIR/statecheck-r5a-scratch" \
+  --cache-path "$TMPDIR/statecheck-r5a-cache" --config-path "$TMPDIR/statecheck-r5a-config" \
+  --security-path "$TMPDIR/statecheck-r5a-security" \
+  > "$TMPDIR/statecheck-r5a-all-tests.log" 2>&1
 ```
 
 - `--filter FixtureTests` は終了コード 0、Swift Testing で **17 件・1 スイート合格**。全テストは終了コード 0、Swift Testing で **106 件・6 スイート合格**（XCTest 0 件）。両ログにコンパイラの警告・エラーはなかった。
@@ -57,22 +57,24 @@ Phase 0 の元のソースで seed 9 を再実行した。現行 fixture では 
 phase0_sources=(Spikes/VerticalSlice/Sources/VerticalSlice/*.swift)
 phase0_sources=( "${(@)phase0_sources:#*/Demo.swift}" )
 xcrun swiftc -disable-sandbox -swift-version 6 -module-cache-path "$CLANG_MODULE_CACHE_PATH" \
-  -parse-as-library "${phase0_sources[@]}" /tmp/statecheck-r5a-phase0.swift \
-  -o /tmp/statecheck-r5a-phase0
-/tmp/statecheck-r5a-phase0
+  -parse-as-library "${phase0_sources[@]}" "$TMPDIR/statecheck-r5a-phase0.swift" \
+  -o "$TMPDIR/statecheck-r5a-phase0"
+"$TMPDIR/statecheck-r5a-phase0"
 
-r5a_products=/tmp/statecheck-r5a-scratch/out/Products/Debug
+r5a_products="$TMPDIR/statecheck-r5a-scratch/out/Products/Debug"
 xcrun swiftc -swift-version 6 -warnings-as-errors -module-cache-path "$CLANG_MODULE_CACHE_PATH" \
   -parse-as-library -I "$r5a_products" \
   "$r5a_products/StateCheckCore.o" "$r5a_products/StateCheckFixtures.o" \
-  /tmp/statecheck-r5a-probe.swift -o /tmp/statecheck-r5a-probe
-/tmp/statecheck-r5a-probe
+  "$TMPDIR/statecheck-r5a-probe.swift" -o "$TMPDIR/statecheck-r5a-probe"
+"$TMPDIR/statecheck-r5a-probe"
 ulimit -c 0
-python3 - <<'PY'
+# Python の検証コマンドはパスを引数化して再掲。
+python3 - "$TMPDIR/statecheck-r5a-probe" <<'PY'
 import subprocess
+import sys
 for case in ("cart-overflow", "search-overflow", "slow-overflow", "throw-overflow",
              "gaps-overflow", "gaps-contract-overflow"):
-    result = subprocess.run(["/tmp/statecheck-r5a-probe", case], capture_output=True, text=True)
+    result = subprocess.run([sys.argv[1], case], capture_output=True, text=True)
     print(f"{case}: {result.returncode}")
     assert result.returncode == -5, result.stderr
 PY
@@ -86,4 +88,4 @@ PY
 | 削除だけの `[0,1,0,0,1,0,0,1,0,0]` | `ab → a → #1 成功（位置 0）→ #2 成功（位置 0）`。バグ版の 3 手目は未表示、4 手目は `a` を表示して仕様 A 違反なし。 |
 | 指摘の再現 | 序数修正版で古い成功・失敗によるローディング解除と最新結果の消去、SlowSystem の期限前の予算切れ、Secrets の未登録マーカーを伴う 1 手の違反を再現。整数の境界値は 6 ケースすべて SIGTRAP（シグナル 5）。 |
 
-補助検証のログは `/tmp/statecheck-r5a-phase0.log` と `/tmp/statecheck-r5a-probe.log`。PR-5b の実生成器、PR-6 の試行ランナー、PR-7 の縮小器と PR-8 の文書出力の統合検査は各 PR の対象。
+補助検証のログは `$TMPDIR/statecheck-r5a-phase0.log` と `$TMPDIR/statecheck-r5a-probe.log`。PR-5b の実生成器、PR-6 の試行ランナー、PR-7 の縮小器と PR-8 の文書出力の統合検査は各 PR の対象。

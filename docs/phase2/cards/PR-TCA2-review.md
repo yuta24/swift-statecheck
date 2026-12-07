@@ -1,7 +1,7 @@
 # PR-TCA2 カードレビュー（Task G66）
 
 - レビュア　Pi / GLM（2026-12-07）。オーケストレーターからの依頼で静的レビューのみを実施（ビルド・テストは実行していない）。
-- 対象　[PR-TCA2.md](PR-TCA2.md)（Codex X65、未コミットの新規カード）＋ [X65 報告](../../../.build/agent-reports/X65-report.md)。
+- 対象　[PR-TCA2.md](PR-TCA2.md)（Codex X65、未コミットの新規カード）と `X65-report.md`（元の報告はリポジトリに含まれない）。
 - 基点　`main` の `e938faf`（旧 `9eb3ee4`）（PR-TCA1c）。照合対象は DESIGN（U2・U2.6、T03/T09/T10/T12）、PR-TCA1（§1・§5.2 の申し送り）、実装済みの `Sources/StateCheckTCA`・`Sources/StateCheckCore`・`Tests/StateCheckCoreTests/SendCancellationTests.swift`・既存 TCA テスト、`.github/workflows/{ci,stability}.yml`。
 - 方法　カードの各検査値を実装コードと突き合わせた。seed 依存の値は、Core の `SplitMix64`（`Sources/StateCheckCore/Choices/SplitMix64.swift`）と `explore` の master seed 導出（`Sources/StateCheckCore/Exploration/Exploration.swift:104,127`）、`ChoiceSource` の draw 順（`Sources/StateCheckCore/Choices/ChoiceSource.swift`）、`ActionGenerator.generate` の ticket 計算（`Sources/StateCheckCore/Generation/ActionGenerator.swift:104–119`）を独立に再計算して検証した（`PR5bGeneratorTests.swift:71–72` の `ChoiceSource(seed: master.next(), …)` が導出の根拠）。行番号は `nl -ba docs/phase2/cards/PR-TCA2.md` のもの。
 
@@ -67,7 +67,7 @@
 X61 の 1.26.0 セルから依存キャッシュの `repositories` と `prebuilts` を `cp -cR` で複製した。Xcode 27.2、Apple Swift 6.4.2。最終の実行は終了コード 0 で、依存の取得通信は発生しなかった。
 
 ```bash
-X67=/private/tmp/claude-501/s/737580278225/scratchpad/x67
+X67="$SCRATCH/x67"
 X61="${X67%/*}/x61"
 mkdir -p "$X67"/{Sources/SeedProbe,cache,tmp,xdg}
 cp -cR "$X61/1.26.0/run/cache/"{repositories,prebuilts} "$X67/cache/"
@@ -79,7 +79,7 @@ bash "$X67/run.sh"
 ```bash
 #!/bin/bash
 set -euo pipefail
-X67=/private/tmp/claude-501/s/737580278225/scratchpad/x67
+X67="$SCRATCH/x67"
 export DEVELOPER_DIR=/Applications/Xcode-27.2.0.app/Contents/Developer
 export GIT_NO_LAZY_FETCH=1 GIT_ALLOW_PROTOCOL=file
 TMPDIR="$X67/tmp" XDG_CACHE_HOME="$X67/xdg" \

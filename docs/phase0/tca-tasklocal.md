@@ -13,8 +13,8 @@ macOS 27.2.1、Xcode 27.2 (27B52)、Apple Swift 6.4.2。`Package.resolved:41–4
 | コマンド | 結果 |
 | --- | --- |
 | `xcrun swift --version`、`xcodebuild -version`、`sw_vers` | 上記のツールチェーンと OS を確認 |
-| `CLANG_MODULE_CACHE_PATH=/private/tmp/tca-tasklocal-module-cache xcrun swift build --disable-automatic-resolution --disable-sandbox` | 終了コード 0 |
-| `CLANG_MODULE_CACHE_PATH=/private/tmp/tca-tasklocal-module-cache xcrun swift test --disable-automatic-resolution --disable-sandbox` | 修正後は既定の並列実行で 10/10 回成功。毎回 43 件中 42 件を実行し、切り替えテスト 1 件をスキップ。既存の既知 issue 1 件。 |
+| `CLANG_MODULE_CACHE_PATH="$TMPDIR/tca-tasklocal-module-cache" xcrun swift build --disable-automatic-resolution --disable-sandbox` | 終了コード 0 |
+| `CLANG_MODULE_CACHE_PATH="$TMPDIR/tca-tasklocal-module-cache" xcrun swift test --disable-automatic-resolution --disable-sandbox` | 修正後は既定の並列実行で 10/10 回成功。毎回 43 件中 42 件を実行し、切り替えテスト 1 件をスキップ。既存の既知 issue 1 件。 |
 | 下記の executor 切り替えテスト単独実行 | 1/1 テスト成功。`false` と `true` の両設定を確認。 |
 
 モジュールキャッシュ未指定のフィルター付き実行は、`~/.cache/clang/ModuleCache` への書き込みが拒否されてマニフェストのコンパイルで失敗した。上の成功実行では一時領域へ変更した。SwiftPM はユーザーキャッシュの権限に関する警告を出した。
@@ -38,7 +38,7 @@ macOS 27.2.1、Xcode 27.2 (27B52)、Apple Swift 6.4.2。`Package.resolved:41–4
 切り替えテストは既定でスキップする。両設定を比較する場合は `Spikes/TCAAdapter` で以下のコマンドを使い、環境変数をこの 1 テストの実行に限って設定する。
 
 ```sh
-CLANG_MODULE_CACHE_PATH=/private/tmp/tca-tasklocal-module-cache \
+CLANG_MODULE_CACHE_PATH="$TMPDIR/tca-tasklocal-module-cache" \
   STATECHECK_RUN_ISOLATED_EXECUTOR_TEST=1 \
   xcrun swift test --disable-automatic-resolution --disable-sandbox \
   --filter storeSendContextReachesDependenciesWithBothExecutorSettings --no-parallel

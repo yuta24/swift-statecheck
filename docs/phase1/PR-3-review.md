@@ -38,28 +38,28 @@
 
 ```sh
 xcrun swift --version
-export CLANG_MODULE_CACHE_PATH=/tmp/statecheck-r3-build/clang-module-cache
+export CLANG_MODULE_CACHE_PATH="$TMPDIR/statecheck-r3-build/clang-module-cache"
 mkdir -p "$CLANG_MODULE_CACHE_PATH"
-xcrun swift test --scratch-path /tmp/statecheck-r3-build --disable-sandbox \
-  --cache-path /tmp/statecheck-r3-build/cache --config-path /tmp/statecheck-r3-build/config \
-  --security-path /tmp/statecheck-r3-build/security --filter SystemTests
-xcrun swift test --scratch-path /tmp/statecheck-r3-build --disable-sandbox \
-  --cache-path /tmp/statecheck-r3-build/cache --config-path /tmp/statecheck-r3-build/config \
-  --security-path /tmp/statecheck-r3-build/security
+xcrun swift test --scratch-path "$TMPDIR/statecheck-r3-build" --disable-sandbox \
+  --cache-path "$TMPDIR/statecheck-r3-build/cache" --config-path "$TMPDIR/statecheck-r3-build/config" \
+  --security-path "$TMPDIR/statecheck-r3-build/security" --filter SystemTests
+xcrun swift test --scratch-path "$TMPDIR/statecheck-r3-build" --disable-sandbox \
+  --cache-path "$TMPDIR/statecheck-r3-build/cache" --config-path "$TMPDIR/statecheck-r3-build/config" \
+  --security-path "$TMPDIR/statecheck-r3-build/security"
 ```
 
 - `--version` は Apple Swift 6.4.2（`arm64-apple-macosx27.2.0`）。パッケージは Swift 6 言語モード。［[Package.swift](../../Package.swift#L1)、[言語モード](../../Package.swift#L29)］
-- `--filter SystemTests` は終了コード 0、Swift Testing で **30 件・1 スイート合格**。ログは `/tmp/statecheck-r3-build/system-tests.log`。
-- 全テストは終了コード 0、Swift Testing で **61 件・4 スイート合格**。XCTest は 0 件。両ビルドのログにコンパイラの警告・エラーはなかった。ログは `/tmp/statecheck-r3-build/all-tests.log`。
+- `--filter SystemTests` は終了コード 0、Swift Testing で **30 件・1 スイート合格**。ログは `$TMPDIR/statecheck-r3-build/system-tests.log`。
+- 全テストは終了コード 0、Swift Testing で **61 件・4 スイート合格**。XCTest は 0 件。両ビルドのログにコンパイラの警告・エラーはなかった。ログは `$TMPDIR/statecheck-r3-build/all-tests.log`。
 - 直接適合する型に `send` と `snapshot` だけを実装して標準入力から型検査したところ、終了コード 1 で `awaitBoundary`・`currentBoundary`・`tearDown` がすべて要求された。同期型の既定値と reducer の通常動作・部分変更は `SystemTests` で確認した。［[適合のテスト](../../Tests/StateCheckCoreTests/SystemTests.swift#L75-L155)］
 
 ```sh
 # 標準入力には send と snapshot だけを持つ @MainActor final class を渡した
 xcrun swiftc -swift-version 6 -strict-concurrency=complete \
   -module-cache-path "$CLANG_MODULE_CACHE_PATH" \
-  -I /tmp/statecheck-r3-build/out/Products/Debug -typecheck -
+  -I "$TMPDIR/statecheck-r3-build/out/Products/Debug" -typecheck -
 
-r3_build=/tmp/statecheck-r3-build
+r3_build="$TMPDIR/statecheck-r3-build"
 r3_products="$r3_build/out/Products/Debug"
 xcrun swiftc -swift-version 6 -strict-concurrency=complete \
   -module-cache-path "$CLANG_MODULE_CACHE_PATH" -I "$r3_products" -parse-as-library \

@@ -2,7 +2,7 @@
 
 - 対象: `main`（`b7047f3`（旧 `63ca61a`））からの未コミット差分。`Sources/StateCheckCore/Simulation/SimulationProbeSPI.swift`、`TaskIdentity.swift`、`Tests/StateCheckSimulationProbeTests/`、`docs/phase1/connection-probes-P3.md`、既存ファイルの差分。
 - 方法: `docs/phase1/cards/PR-P3.md`、`docs/phase1/cards/P2-P3-cards-review.md`、実装報告（X22）、`git diff`、新規ファイル、`docs/phase1/DESIGN.md` §11.2、既存の `TrialRunner.swift`・`TestSystem.swift`・`ReplayRunner.swift`・`Documents.swift` を照合した。ビルドとテストは指定のスクラッチで実行した。
-- 実行: `xcrun swift build --build-tests --disable-sandbox --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-d24` は成功。`xcrun swift test --disable-sandbox --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-d24` は成功。追加で `--filter SimulationProbeTests`（6 件）、`--filter TraceTests`（32 件）、`--filter TraceWireTests`（33 件）も成功した。
+- 実行: `xcrun swift build --build-tests --disable-sandbox --scratch-path "$SCRATCH/build-d24"` は成功。`xcrun swift test --disable-sandbox --scratch-path "$SCRATCH/build-d24"` は成功。追加で `--filter SimulationProbeTests`（6 件）、`--filter TraceTests`（32 件）、`--filter TraceWireTests`（33 件）も成功した。
 - 限界: 公開シンボルグラフの独立再抽出は、このレビューでは実行していない（作業ディレクトリ外への出力作成が環境に拒否されたため）。報告の数値と、ソース上の公開宣言を目視で確認した。以下の「報告の方法」の評価は、その範囲の判断である。
 
 ## 総評
@@ -69,6 +69,6 @@
 - **軽微 3・4**　宣言への行参照を修正し、SwiftPM の SPI グラフでは候補が現れず、直接抽出を陽性対照に使ったことを I3 に明記した。比較スクリプトの診断と 9 件の `pathComponents` を記録した。[接続プローブの記録](connection-probes.md)（統合後。統合前は connection-probes-P3.md）
 - **軽微 5**　Phase 1 の v1 JSON 書き出しは Action 専用トレースに限る。現行の `DocumentWriter` でイベントのステップを含むトレースを書き出した場合、v1 の読み手が `unknownStepKind` で拒否することをカードと接続プローブの記録に追記した。[カード §3.2](cards/PR-P3.md#32-core-のオーバーロードと内部経路)
 
-前回と同じ SwiftPM の `--disable-sandbox` と一時キャッシュ・設定・セキュリティパスを使い、`--scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-p3` で `xcrun swift build --build-tests` と `xcrun swift test` を実行した。どちらも終了 0、警告 0。Swift Testing の集計は 289 件（プローブ 10 件）、測定用 skip 5 件、意図的な既知の issues 6 件、予期しない失敗 0 件。
+前回と同じ SwiftPM の `--disable-sandbox` と一時キャッシュ・設定・セキュリティパスを使い、`--scratch-path "$SCRATCH/build-p3"` で `xcrun swift build --build-tests` と `xcrun swift test` を実行した。どちらも終了 0、警告 0。Swift Testing の集計は 289 件（プローブ 10 件）、測定用 skip 5 件、意図的な既知の issues 6 件、予期しない失敗 0 件。
 
-基点 `b7047f3`（旧 `63ca61a`）と作業ツリーから通常の公開シンボルグラフを再抽出し、Core の 663 シンボル・985 関係、Testing の 10 シンボル・11 関係で差分 0 を再確認した。直接抽出した Core の SPI グラフでは対象 9 パスを確認した。実行ログは `/private/tmp/statecheck-x26.i9sY7f` に保存した。
+基点 `b7047f3`（旧 `63ca61a`）と作業ツリーから通常の公開シンボルグラフを再抽出し、Core の 663 シンボル・985 関係、Testing の 10 シンボル・11 関係で差分 0 を再確認した。直接抽出した Core の SPI グラフでは対象 9 パスを確認した。実行ログは `$TMPDIR/statecheck-x26.i9sY7f` に保存した。

@@ -108,8 +108,8 @@ PATH 上の swiftly 6.3.3 ではなく、`xcrun swift`（Apple Swift 6.4.2、arm
 | コマンド | 結果 |
 | --- | --- |
 | `xcrun swift --version` | `Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)` |
-| `xcrun swift test --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-r6 --filter ExplorationTests` | 終了コード 0。`Test run with 33 tests in 1 suite passed` |
-| `xcrun swift test --scratch-path /private/tmp/claude-501/s/737580278225/scratchpad/build-r6`（全テスト） | 終了コード 0。`Test run with 150 tests in 8 suites passed`。ログに `warning:` は 0 行 |
+| `xcrun swift test --scratch-path "$SCRATCH/build-r6" --filter ExplorationTests` | 終了コード 0。`Test run with 33 tests in 1 suite passed` |
+| `xcrun swift test --scratch-path "$SCRATCH/build-r6"`（全テスト） | 終了コード 0。`Test run with 150 tests in 8 suites passed`。ログに `warning:` は 0 行 |
 | `xcrun swift build --build-tests --scratch-path <新しいスクラッチ>` | 終了コード 0。`Build complete!`。`warning:` は 0 行（Swift 6 言語モードの並行性検査を含む） |
 
 ### 読解で確かめたこと

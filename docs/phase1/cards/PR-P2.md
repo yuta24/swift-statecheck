@@ -502,7 +502,7 @@ import Testing
 xcrun swift package --package-path Spikes/Phase2StoreProbe resolve
 
 # 2. ビルド（ログを残す）
-xcrun swift build --package-path Spikes/Phase2StoreProbe --build-tests > /tmp/pr-p2-build.log 2>&1
+xcrun swift build --package-path Spikes/Phase2StoreProbe --build-tests > "$TMPDIR/pr-p2-build.log" 2>&1
 
 # 3. テスト（既定の並列実行。3 回）
 xcrun swift test --package-path Spikes/Phase2StoreProbe --filter StoreProbeTests

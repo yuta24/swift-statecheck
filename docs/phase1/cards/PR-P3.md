@@ -291,7 +291,7 @@ xcodebuild -version
 sw_vers
 xcrun --sdk macosx --show-sdk-version
 
-PROBE_CHECK="$(mktemp -d /private/tmp/statecheck-p3.XXXXXX)"
+PROBE_CHECK="$(mktemp -d "${TMPDIR:-/tmp}/statecheck-p3.XXXXXX")"
 PROBE_BASE="$(git rev-parse HEAD)"  # 着手前に取得し、以降はこの SHA を使う
 mkdir "$PROBE_CHECK/base"
 git archive "$PROBE_BASE" | tar -x -C "$PROBE_CHECK/base"

@@ -1,6 +1,6 @@
 # FINDINGS-untested-forms のレビュー（G58）
 
-D54 が T11 の未検証の 4 形（`ifLet`／`forEach`／`.merge`／明示的な `.cancel(id:)`）について追加した試作と [FINDINGS-untested-forms.md](FINDINGS-untested-forms.md) の静的レビュー。ビルド・テストは実行していない（実行結果は [.build/agent-reports/D54-build.txt](../../../.build/agent-reports/D54-build.txt) の両版 11 テスト・4 スイート合格、警告 0 を信用する）。前提として PR-TCA1 の §3・§5.2、DESIGN の U2.2・U2.5、TCA 1.26.2 の checkout（`377da40`、`Spikes/TCAAdapter/.build/checkouts/swift-composable-architecture`）のソースを照合した。
+D54 が T11 の未検証の 4 形（`ifLet`／`forEach`／`.merge`／明示的な `.cancel(id:)`）について追加した試作と [FINDINGS-untested-forms.md](FINDINGS-untested-forms.md) の静的レビュー。ビルド・テストは実行していない。実行結果は `D54-build.txt`（元の報告はリポジトリに含まれない）の両版 11 テスト・4 スイート合格、警告 0 の記録に基づく。前提として PR-TCA1 の §3・§5.2、DESIGN の U2.2・U2.5、TCA 1.26.2 の checkout（`377da40`、`Spikes/TCAAdapter/.build/checkouts/swift-composable-architecture`）のソースを照合した。
 
 ## 検証して裏付けを取れたこと
 

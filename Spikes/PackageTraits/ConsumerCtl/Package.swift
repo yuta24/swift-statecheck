@@ -1,7 +1,11 @@
 // swift-tools-version:6.2
+import Foundation
 import PackageDescription
 
-let libURL = "file:///Users/nova/ghq/github.com/yuta24/swift-statecheck/Spikes/PackageTraits/LibCtl.git"
+let libURL = URL(fileURLWithPath: Context.packageDirectory, isDirectory: true)
+    .deletingLastPathComponent()
+    .appendingPathComponent("LibCtl.git", isDirectory: false)
+    .path
 
 // 対照実験: LibCtl（traits 不使用・Heavy 依存は無条件）を Core プロダクトだけ使う利用者。
 let package = Package(

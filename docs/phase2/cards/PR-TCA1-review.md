@@ -1,7 +1,7 @@
 # PR-TCA1 カードレビュー（D45）
 
 - 対象: `docs/phase2/cards/PR-TCA1.md`（Codex、Task X44、新規・未コミット）。実装はまだない。
-- 照合: `docs/phase2/DESIGN.md` §1–8（とくに §3、§4、§5 の T04–T08・T11・T14、§6、§7.1 の U2.2/U2.5/U2.6、§8）、`docs/phase2/cards/PR-TCA0.md`・`PR-TCA0-impl-review.md`、`Package.swift`、`Sources/StateCheckTCA/`、`Tests/StateCheckTCATests/`、`Spikes/Phase2StoreProbe/`、`docs/phase1/connection-probes.md` の PR-P2、`docs/phase1/DESIGN.md` §3.1・§3.4、`docs/phase1/U2-review.md`、`Sources/StateCheckCore/System/TestSystem.swift` と `Exploration/TrialRunner.swift`・`Exploration/Exploration.swift`・`Output/`、`Spikes/TCAAdapter/`、`docs/phase0/tca.md`、`docs/phase0/tca-tasklocal.md`、TCA 1.26.0/1.26.2 の実チェックアウト（`/private/tmp/claude-501/s/737580278225/scratchpad/build-p2/checkouts/swift-composable-architecture` ほか）。
+- 照合: `docs/phase2/DESIGN.md` §1–8（とくに §3、§4、§5 の T04–T08・T11・T14、§6、§7.1 の U2.2/U2.5/U2.6、§8）、`docs/phase2/cards/PR-TCA0.md`・`PR-TCA0-impl-review.md`、`Package.swift`、`Sources/StateCheckTCA/`、`Tests/StateCheckTCATests/`、`Spikes/Phase2StoreProbe/`、`docs/phase1/connection-probes.md` の PR-P2、`docs/phase1/DESIGN.md` §3.1・§3.4、`docs/phase1/U2-review.md`、`Sources/StateCheckCore/System/TestSystem.swift` と `Exploration/TrialRunner.swift`・`Exploration/Exploration.swift`・`Output/`、`Spikes/TCAAdapter/`、`docs/phase0/tca.md`、`docs/phase0/tca-tasklocal.md`、TCA 1.26.0/1.26.2 の実チェックアウト（`$SCRATCH/build-p2/checkouts/swift-composable-architecture` ほか）。
 - 方法と制約: ビルド・テストは実行していない（指示どおり）。型・実行時挙動の結論は、TCA と Core の宣言・実装の読解による。型検査していない箇所は「推測」と明記する。TCA の行番号は 1.26.0 と 1.26.2 で同一と DESIGN §2.2.1 が確認したファイル（`Effect.swift`、`Store.swift`、`Core.swift`、`Reduce.swift`）については 1.26.2 のチェックアウトを指す。
 
 ## 総評
@@ -88,7 +88,7 @@ T14 → T11 → API 確定という順序、T04–T08 の受け入れ、U2.2/U2.
 ### 中程度 10. `TCA_LOCAL` が他セッションの一時パスに固定されている
 
 - 箇所: `docs/phase2/cards/PR-TCA1.md:233`。
-- 根拠: `/private/tmp/claude-501/s/737580278225/scratchpad/build-p2/checkouts/swift-composable-architecture` は X35/X44 の作業領域で、実装者や CI には存在しない。§6.2 の依存解決・ビルドはこのパスに依存しないが、§6 の「X44 で確認済み」の再現手順としては動かない。
+- 根拠: `$SCRATCH/build-p2/checkouts/swift-composable-architecture` は X35/X44 の作業領域で、実装者や CI には存在しない。§6.2 の依存解決・ビルドはこのパスに依存しないが、§6 の「X44 で確認済み」の再現手順としては動かない。
 - 影響: 実装者が同じ比較を再実行できない。PR 説明の「コマンドと終了コード」の再現性が下がる。
 - 修正案: パスを `TCA_LOCAL=${TCA_LOCAL:-…}` のように環境変数で受け、存在しない場合は「ローカルにタグ付き checkout がある場合のみ」と明記する。比較の必須条件は、§6.2 で解決したチェックアウト（`$AREA/build/checkouts/swift-composable-architecture`）から取る手順にする。
 
@@ -115,7 +115,7 @@ T14 → T11 → API 確定という順序、T04–T08 の受け入れ、U2.2/U2.
 
 ## 確認できたこと
 
-1. **T14 の依存元の整理は正しい。** 1.26.0 のセルは `xctest-dynamic-overlay` 1.13.1 と `swift-issue-reporting` 2.1.2 を解決し（`/private/tmp/claude-501/s/737580278225/scratchpad/x41/macos-1.26.0/artifact/Package.resolved:86-92,131-137`）、`xctest-dynamic-overlay` 1.13.1 の product `IssueReporting` は target `_IssueReporting` に割り当てられ（同 `Package.swift:16,25-29`）、`Sources/_IssueReporting/Exports.swift:1` が `@_exported import IssueReporting` している。したがって、ルートから `swift-issue-reporting` の product `IssueReporting` を直接宣言しても、1.26.0 の `_IssueReporting` とモジュール名が衝突しない。カード `:40` の案は成立する。
+1. **T14 の依存元の整理は正しい。** 1.26.0 のセルは `xctest-dynamic-overlay` 1.13.1 と `swift-issue-reporting` 2.1.2 を解決し（`$SCRATCH/x41/macos-1.26.0/artifact/Package.resolved:86-92,131-137`）、`xctest-dynamic-overlay` 1.13.1 の product `IssueReporting` は target `_IssueReporting` に割り当てられ（同 `Package.swift:16,25-29`）、`Sources/_IssueReporting/Exports.swift:1` が `@_exported import IssueReporting` している。したがって、ルートから `swift-issue-reporting` の product `IssueReporting` を直接宣言しても、1.26.0 の `_IssueReporting` とモジュール名が衝突しない。カード `:40` の案は成立する。
 2. **TCA の manifest 選択と `IssueReporting` の参照元**は DESIGN §2.2.1 と一致する。1.26.0 の `Package.swift`（tools 6.1）は `xctest-dynamic-overlay`、1.26.2 の `Package.swift`（tools 6.4）は `swift-issue-reporting`、`Package@swift-6.1.swift` は overlay を参照する。
 3. **trait 無効側の既存検査と両立する。** `CoreDependencyTests.packageHasNoExternalDependencies` は `--disable-default-traits` の空グラフを要求し（`Tests/StateCheckCoreTests/CoreDependencyTests.swift:7-16`）、`existingTargetsDoNotDependOnTCA` は `StateCheckTCA`/`StateCheckTCATests` を除外して他のターゲットの依存辺を見る（同 `:18-31`）。ルートに reporter のパッケージ宣言を足しても、trait 条件付きの product 辺だけなら、PR-TCA0 の TCA と同じ枝刈りになる（無効側で pin/fetch がないことは §6.1 で確認する）。
 4. **Core を変えずに `TestSystem` に適合できる。** `TestSystem` は `send`/`awaitBoundary`/`currentBoundary`/`snapshot`/`tearDown` の 5 つで、`@MainActor` のクラスがそのまま適合する（`Sources/StateCheckCore/System/TestSystem.swift:20-46`）。`tearDown` の `.notConfirmed` は Core が尊重し（`TrialRunner.swift:155-166`）、違反時は判定を維持して縮小を `stoppedBy: .isolationNotConfirmed` で打ち切る（`Exploration.swift:137-158`）。`passed` は `incomplete(isolationNotConfirmed)` になる（`TrialRunner.swift:156-164`）。カードの §3.4 の記述と一致する。
@@ -197,7 +197,7 @@ T14 → T11 → API 確定という順序、T04–T08 の受け入れ、U2.2/U2.
 
 - 対象: 修正後の `docs/phase2/cards/PR-TCA1.md`（未コミット）。
 - 照合: D45 レビュー本文と「対応（Codex）」表、2026-12-06 の決定 1〜3、`docs/phase2/DESIGN.md` §3、`Spikes/TCAAdapter/.../SearchFeature.swift`、`Package.swift`、`Sources/StateCheckCore/`（`System/TestSystem.swift`、`Exploration/TrialRunner.swift`、`Output/OutputPolicy.swift`）、`.github/workflows/ci.yml`。
-- TCA ソースの確認環境: 1.26.2 のチェックアウト `/private/tmp/statecheck-x27-spike.jAGVgJ/cached/checkouts/swift-composable-architecture`（`HEAD` = `377da406…`、`describe --tags` = 1.26.2、§5.1 の記載と一致）。1.26.0 の revision `e2fa1df6…` は bare repo `/private/tmp/statecheck-x21-cache.wXq13W/cache/repositories/swift-composable-architecture-0fbbcc21` に存在を確認。引用された 4 ファイル（`Effect.swift`・`Core.swift`・`Store.swift`・`Reducer/Reducers/Reduce.swift`）は両タグで blob hash が一致するため、以下の行番号は両版に共通して成立する。`combine-schedulers` は同チェックアウト内の 1.2.2 で確認した。ビルド・コンパイルは実行していない（指示どおり）。
+- TCA ソースの確認環境: 1.26.2 のチェックアウト `$TMPDIR/statecheck-x27-spike.jAGVgJ/cached/checkouts/swift-composable-architecture`（`HEAD` = `377da406…`、`describe --tags` = 1.26.2、§5.1 の記載と一致）。1.26.0 の revision `e2fa1df6…` は bare repo `$TMPDIR/statecheck-x21-cache.wXq13W/cache/repositories/swift-composable-architecture-0fbbcc21` に存在を確認。引用された 4 ファイル（`Effect.swift`・`Core.swift`・`Store.swift`・`Reducer/Reducers/Reduce.swift`）は両タグで blob hash が一致するため、以下の行番号は両版に共通して成立する。`combine-schedulers` は同チェックアウト内の 1.2.2 で確認した。ビルド・コンパイルは実行していない（指示どおり）。
 
 ### 4 点の判定
 

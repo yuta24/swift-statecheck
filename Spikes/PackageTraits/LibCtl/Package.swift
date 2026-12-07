@@ -1,7 +1,21 @@
 // swift-tools-version:6.2
+import Foundation
 import PackageDescription
 
-let heavyURL = "file:///Users/nova/ghq/github.com/yuta24/swift-statecheck/Spikes/PackageTraits/Heavy.git"
+let heavyURL: String = {
+    let manifestSibling = URL(fileURLWithPath: Context.packageDirectory, isDirectory: true)
+        .deletingLastPathComponent()
+        .appendingPathComponent("Heavy.git", isDirectory: false)
+    if FileManager.default.fileExists(atPath: manifestSibling.path) {
+        return manifestSibling.path
+    }
+
+    // 依存として読み込まれた場合、SwiftPM の作業ディレクトリは consumer のルート。
+    return URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+        .deletingLastPathComponent()
+        .appendingPathComponent("Heavy.git", isDirectory: false)
+        .path
+}()
 
 // 対照実験用: traits を使わず、Heavy 依存を無条件の別ターゲットにしただけのパッケージ。
 let package = Package(
