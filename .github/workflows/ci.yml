@@ -32,10 +32,11 @@ jobs:
           check="$(mktemp -d "$RUNNER_TEMP/statecheck-macos.XXXXXX")"
           root="$check/package"
           mkdir -p "$root"
-          cp -R Package.swift Sources Tests "$root/"
-          mkdir -p "$root/docs"
+          cp -R Package.swift Sources Tests Examples "$root/"
+          mkdir -p "$root/docs/phase2"
           cp -R README.md "$root/"
           cp -R docs/schemas "$root/docs/"
+          cp docs/phase2/MIGRATION.md "$root/docs/phase2/"
           spm() {
             local area="$check/$1" command="$2"
             shift 2
@@ -122,10 +123,11 @@ jobs:
           check="$(mktemp -d "$RUNNER_TEMP/statecheck-linux-integration.XXXXXX")"
           root="$check/package"
           mkdir -p "$root"
-          cp -R Package.swift Sources Tests "$root/"
-          mkdir -p "$root/docs"
+          cp -R Package.swift Sources Tests Examples "$root/"
+          mkdir -p "$root/docs/phase2"
           cp -R README.md "$root/"
           cp -R docs/schemas "$root/docs/"
+          cp docs/phase2/MIGRATION.md "$root/docs/phase2/"
           spm() {
             local command="$1"
             shift
@@ -173,15 +175,16 @@ jobs:
           CHECK: ${{ steps.cell.outputs.dir }}
         run: |
           set -euo pipefail
-          ON="$CHECK/on-$TCA_VERSION"
+          ON="$CHECK/on-$TCA_VERSION/swift-statecheck"
           AREA="$CHECK/run-$TCA_VERSION"
           ARTIFACT="$CHECK/artifact"
           LOCK="$ON/Package.resolved"
           copy_root() {
-            mkdir -p "$1/docs"
+            mkdir -p "$1/docs/phase2"
             cp -R "$GITHUB_WORKSPACE/Package.swift" "$GITHUB_WORKSPACE/Sources" \
-              "$GITHUB_WORKSPACE/Tests" "$GITHUB_WORKSPACE/README.md" "$1/"
+              "$GITHUB_WORKSPACE/Tests" "$GITHUB_WORKSPACE/README.md" "$GITHUB_WORKSPACE/Examples" "$1/"
             cp -R "$GITHUB_WORKSPACE/docs/schemas" "$1/docs/"
+            cp "$GITHUB_WORKSPACE/docs/phase2/MIGRATION.md" "$1/docs/phase2/"
           }
           spm() {
             local area="$1" root="$2" command="$3"
@@ -243,6 +246,43 @@ jobs:
             > "$ARTIFACT/replay-tests.txt" 2> "$ARTIFACT/replay-list.log"
           grep -F 'StateCheckTCATests.StoreSmokeTests' "$ARTIFACT/replay-tests.txt"
           pin "$REPLAY/Package.resolved" | diff - "$ARTIFACT/pins.json"
+      - name: Test the adoption example with its checked-in lockfile
+        shell: bash
+        env:
+          CHECK: ${{ steps.cell.outputs.dir }}
+        run: |
+          set -euo pipefail
+          example="$CHECK/on-$TCA_VERSION/swift-statecheck/Examples/TCAAdoption"
+          area="$CHECK/adoption-$TCA_VERSION"
+          lock="$GITHUB_WORKSPACE/Examples/TCAAdoption/Package.resolved"
+          if [[ "$TCA_VERSION" == 1.26.0 ]]; then
+            lock="$GITHUB_WORKSPACE/Examples/TCAAdoption/Pins/1.26.0/Package.resolved"
+          fi
+          cp "$lock" "$example/Package.resolved"
+          artifact="$CHECK/artifact"
+          python3 - "$example/Package.resolved" "$TCA_VERSION" <<'PY' > "$artifact/adoption-revision.txt"
+          import json
+          from pathlib import Path
+          import sys
+
+          pins = json.loads(Path(sys.argv[1]).read_text())["pins"]
+          matched = [pin["state"] for pin in pins if pin["identity"] == "swift-composable-architecture"]
+          if len(matched) != 1 or matched[0].get("version") != sys.argv[2] or not matched[0].get("revision"):
+              raise SystemExit(f"unexpected TCA pin: {matched}")
+          print(matched[0]["revision"])
+          PY
+          mkdir -p "$area"
+          TIMEFORMAT='Adoption test wall time: %3R seconds'
+          {
+            time CLANG_MODULE_CACHE_PATH="$area/clang" SWIFTPM_MODULECACHE_OVERRIDE="$area/swift" \
+              xcrun swift test --package-path "$example" --disable-sandbox \
+              --scratch-path "$area/build" --cache-path "$area/cache" \
+              --config-path "$area/config" --security-path "$area/security" \
+              --only-use-versions-from-resolved-file
+          } 2>&1 | tee "$artifact/adoption-test.log"
+          grep -F 'Suite SearchFeatureStateCheckTests passed' "$artifact/adoption-test.log"
+          cmp "$lock" "$example/Package.resolved"
+          git -C "$area/build/checkouts/swift-composable-architecture" rev-parse HEAD | diff - "$artifact/adoption-revision.txt"
       - name: Save lockfile and logs
         if: ${{ always() && steps.cell.outcome == 'success' }}
         uses: actions/upload-artifact@v4

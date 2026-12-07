@@ -100,9 +100,9 @@ T02 の bare Git fixture と生成した利用側 manifest は、PR-TCA0 の外�
 | --- | --- |
 | 両版の解決 | 版ごとの一時コピーで全体を resolve し、続けて `resolve swift-composable-architecture --version <版>` で版を固定する。TCA の pin が版と一致し revision があること。path 依存の `swift-statecheck` は pin に入らない。TCA 依存集合が T11 スパイクの同版 lockfile と同じなら、期待件数は 1.26.0 が 15 件、1.26.2 が 14 件（§4.2 の出典を参照。この例の実測は要確認）。コミットする lockfile と、strict 実行の前後で `cmp` 一致すること。最初の全体 resolve で選ばれた版も記録する（1.26.2 より新しい 1.x が選ばれたら、その版は未検証として扱う）。 |
 | macOS | `build --build-tests -v` で `*-apple-macosx14.0` を確認する。`test` で正常版の `expectNoViolations` が issue 0、バグ版の `expectViolation(of: "search.results-match-applied-query")` が結果を返す。縮小後の手数と外部列を実測して記録する（例として 2 手 `[検索 X, 検索 Y]` を想定するが、値は要確認）。スイートの合格行、検出件数、警告 0。 |
-| iOS 17 | 両版で `--sdk iphonesimulator --triple arm64-apple-ios17.0-simulator --build-tests` を実行し、ビルド成功と `*-apple-ios17.0-simulator` を確認する（PR-TCA0.md:316–325）。Simulator での実行と成否の記録は 3b の T13（§4.3、§6.4）で行う。 |
+| iOS 17 | 両版で iPhoneSimulator SDK、`--triple arm64-apple-ios-simulator --build-tests` を使い、ビルド成功と例のテストの実 triple `arm64-apple-ios17.0-simulator` を確認する。版付き triple の直接指定は推移依存 PerceptionCore の可用性エラーになる（§6.4）。Simulator での実行と成否の記録は 3b の T13（§4.3、§6.4）で行う。 |
 | 移行差分の記録 | `body` から共有遷移に移した箇所。合成と ID 取消の扱い（§3.2 の 5 の表のどれに当たるか）。外部 Action を内部応答に分けた差分（例のコードにあればそれ、なければスパイクの対照）。製品側で本体の実行隔離が変わった点と、別 actor に移した処理。テストに導入するだけの経路と Feature にも導入する経路の差。macOS 14 / iOS 17 のビルド配置先、実行した macOS ホストの版、TCA の版、ほかの platform の検証範囲。 |
-| スニペットの照合 | trait 無効と有効 2 版のルートで、README 既存 5 件と README・ガイドの TCA スニペットの両方が T17 に含まれ、合格する。 |
+| スニペットの照合 | trait 無効と有効 2 版のルートで T17 が合格する。README とガイドにある全マーカーが T17 の引数と一致し、各掲載箇所は空でないソース抜粋と一致する。 |
 
 **DESIGN との差（予定）。** DESIGN:261 は「小さな既存 Feature」を移すと書いているが、スパイクのバグ版（stale response）は Phase 2 の探索では検出できない。T11 の `expectViolation` は §3.3 のバグ版で受け入れる。この差を §6.4 に記録する。
 
@@ -198,14 +198,34 @@ PR-TCA2b の X73 では、並列実行の TSan で既存の T03・T10 が壁時�
 | --- | --- | --- |
 | J2 | 利用者向けの例を `Examples/TCAAdoption/` に置き、`StateCheckTCA` はテストターゲットだけに導入する。製品はコマンド型をネイティブ `Effect` に変換する。Feature でも `asEffect()` を使う導入方法はガイドで差分を示す。 | 実際のパッケージ・ターゲットの構成とコマンド変換の差分。 |
 | J4 | T17 を一時コピーで実行する全ジョブ（CI の `macos`・`linux-integration`・`macos-tca`、Stability の `tca-repeat`）のコピーに `Examples/` とガイドを含める（§2）。利用側パッケージの strict テストは `macos-tca` の両版で実行し、30 分のジョブ上限（ci.yml:150）に収まらなければ別ジョブで実行する。 | 対象ジョブでの T17 の結果、利用側パッケージの両版の結果、所要時間の増分、strict テストを配置したジョブ。 |
-| J5 | ローカルの `git tag --list` は空。公開版が決まるまで README の `branch: "main"` を維持し、`from:` を DESIGN:166–171 の版指定例として示す。 | README に記載した指定方法と例。 |
+| J5 | ローカルの `git tag --list` は空。公開版が決まるまで README の `branch: "main"` を維持し、アダプターを含む公開版向けの `from:` 宣言例も README に掲載する。 | README に記載した指定方法と例。 |
 | J7 | バグ版は Effect の内部応答で検索結果を前の結果に追記する（§3.3）。 | 仕様 ID、検出結果、反例の手数と外部列、縮小前後の差分。 |
 
 | 担当 | 結果 | 記録項目 |
 | --- | --- | --- |
-| 3a | 実装後に記入 | 着手時の SHA と CI 結果、J3 の結論、初回の全体 resolve の TCA 版と 3a の更新見積もり。両版の pin 件数と revision、macOS と iOS のビルドの triple、macOS ホストの版、テストの検出数と合格行、警告数。T11 の移行差分（§4.1）。T17 の文書・スニペット名ごとの結果、ルートの無効側と有効 2 版の回帰、公開 API の差分。J2・J4・J7 の実装結果。 |
+| 3a | X92 で実装。J3 は英語（2026-12-07、ユーザー決定）。 | 下の 3a 実装記録を参照。 |
 | 3b | 着手条件の判定と実装結果を記入 | J1 の決定と承認範囲、J6 の結論。元の SHA、スナップショットの tree hash、タグの revision。転送方式（`file://`・HTTPS）ごとの解決ログ、グラフ、pin 件数・revision・版別の比較結果、checkout、成果物、実行結果と T02 の合否。HTTPS を延期した場合は 3b 保留・T02 未達（§6.2）。負例 A の最初の診断と照合結果、負例 B を実行した場合はその最初の診断。Xcode・Swift・SDK・OS の版。X1–X3 の成否、`pbxproj` での trait の保存、`xcodebuild` の各コマンドの終了コードと pin、iOS Simulator の OS と実行の成否。README に反映した手順・制約と J5 の記載内容。 |
 | 3a・3b | 実装後に記入 | M5 の結論と、見送りの場合は DESIGN:176 との差と理由。ほかの DESIGN との差（§4.1 のバグ版、T13 の制約など）、判断者と理由、Phase 3 への申し送り。 |
+
+#### 3a 実装記録（X92、2026-12-07）
+
+- 着手時は `1481a7240b41140a06d3525bc44489e6104fb47bed5778ea028c9bb1aeb53bbc`。基点 `2e7c69a` の [CI](https://github.com/yuta24/swift-statecheck/actions/runs/47739773241) と [Stability](https://github.com/yuta24/swift-statecheck/actions/runs/47744021267) は成功。着手時 SHA の [CI](https://github.com/yuta24/swift-statecheck/actions/runs/47745483676) は着手時点で実行中、その後成功。
+- tools-version 6.1 の最小利用側 manifest で着手前に全体を resolve すると TCA 1.26.2 が選ばれた。例の lockfile を生成した両セルの初回 resolve も 1.26.2。J4 の全コピー範囲・両版 strict CI と、T17 の文書パス・マーカー検査を含め、更新見積もりは 528–785 行（lockfile を除く）、55–80 分。3a を一括実装し、実差分は 600 行だった。
+- J2 の例は tools-version 6.1、Feature は TCA のみ。共有する非隔離の `transition` に検索入力・クリア・内部応答の状態更新を移し、製品の `body` はコマンドをネイティブ `Effect`、テストは `StoreEffect` に変換する。外部入力は `.searchQueryChanged`、Effect の送信は内部 `.searchResponse`。試行の `.run` は MainActor で本体を実行し、検索を別 actor に委譲する。試行ごとに新規の Store と検索 actor を作り、依存を `wrapAsync` で包んで隔離を宣言する。型付き製品の `asEffect()` 経路、合成と ID 取消はガイドでスパイクの結果と制約を示した。
+- 製品側は TCA のネイティブ `.run` の本体を維持し、MainActor 上の `Send` を `await` で呼ぶ。共有遷移の抽出で製品側の本体の実行隔離は変わらない。試行側では `StoreEffect.run` が本体を MainActor に隔離しており、検索依存を通じて処理を別 actor に委譲する。
+- J7 の `search.results-match-applied-query` は両版で検出。元の外部列 9 手（mac、クリア、mac、クリア、クリア、swift、クリア、swift、mac）から 2 手（swift、mac）に縮小し、バグ版は `["swift-result", "mac-result"]` を表示した。DESIGN:261 の移行例は T11 スパイクを出発点とし、反例を J7 の追記バグにした。古い応答の順序探索は Phase 3 に引き継ぐ。
+
+| TCA | pin 件数と TCA revision | macOS strict テスト | iOS Simulator 向け strict ビルド |
+| --- | --- | --- | --- |
+| 1.26.0 | 15、`e2fa1df6cd9eec6fa6314aa20513e47da576f24e` | 2 件検出・合格。 `Suite SearchFeatureStateCheckTests passed` | 版なし triple で成功。版付き指定は可用性エラー |
+| 1.26.2 | 14、`377da4061db10d26337a71bb279c506bb951f50f` | 2 件検出・合格。 `Suite SearchFeatureStateCheckTests passed` | 版なし triple で成功。版付き指定は可用性エラー |
+
+- 両版の pin 集合は同版スパイクと一致。path 依存の pin は 0 件で、strict 実行前後の lockfile と checkout revision を照合した。ホストは macOS 27.2.1 (26B131, arm64)、Xcode 27.2 (27B52)、Swift 6.4.2、両 SDK は 27.2。例の実 triple は `arm64-apple-macosx14.0` と `arm64-apple-ios17.0-simulator`。Mach-O の最小 OS も 14.0 と 17.0。警告は各 0 件、正常版の issue は各 0 件。
+- 版付き iOS triple の直接指定は両版で `PerceptionCore/SwiftUI/Bindable.swift` の可用性エラーになった。§7.2 の `--triple arm64-apple-ios-simulator` で再実行し、依存側の配置先を維持したうえで例のテストの実 triple を確認した。例の実行は macOS 27.2.1 のみ。Simulator と macOS 14 実機での実行、および tvOS・watchOS・visionOS・Linux での例のビルドと実行は 3a の検証範囲外。
+- ルートのテスト検出数は trait 無効 295 件、有効は両版とも 331 件。有効は既定の依存グラフ検査 1 件を除外して 330 件を実行し、無効・両有効とも合格、コンパイル警告 0 件。TCA 回帰の指定 5 スイートと別実行の Core `SendCancellationTests` も両版で合格。公開シンボルグラフの差分は Core・Testing・TCA と TCA 両版間で 0。
+- T17 は 3 構成すべてで `Suite ExampleSnippetTests passed`。README の `cart-model`、`cart-specification`、`cart-actions`、`cart-tests`、`cart-replay`、`tca-trial-factory`、ガイドの `tca-trial-factory`、`tca-search-specification` の各引数が合格。無効側の一時コピーで終了マーカー欠落とフェンス位置不正を再現し、各文書パスと名前を含む失敗を確認した。
+- J4 の CI `macos`・`linux-integration`・`macos-tca` と Stability `tca-repeat` のコピーに例とガイドを追加。新しい strict ステップは `macos-tca` の両版に配置し、ステップ本体のローカル実行は 1.26.0 が 120.827 秒、1.26.2 が 113.824 秒で合格。基点 CI の各ジョブは 4 分 10 秒と 4 分 16 秒。変更後の GitHub Actions の実行・所要時間は未確認。
+- X92 の証跡は `/private/tmp/claude-501/s/737580278225/scratchpad/x92/` に保存した。版ごとの `t11-<版>/ios.log` に版付き指定の失敗、`t11-<版>/ios-unversioned.log` に版なし指定の成功、`t11-<版>/ios-{target,deployment}.txt` に実 triple と最小 OS がある。反例の計測は `trace.sh` が生成した `t11-<版>/trace.log`、警告集計は共通の `warnings.txt`、ルートの検出一覧と実行結果は `off-tests.txt`・`off-test.log` と `<版>/{tests.txt,test.log}`、CI ステップの計時は `workflow-<版>/artifact/adoption-test.log` を参照。
 
 ## 7. 検証コマンド
 
@@ -255,9 +275,9 @@ for version in 1.26.0 1.26.2; do
   cmp "$lock" "$EX/Package.resolved"
   git -C "$CELL/run/build/checkouts/swift-composable-architecture" rev-parse HEAD | diff - "$CELL/tca-revision.txt"
   spm "$CELL/ios" "$EX" build --only-use-versions-from-resolved-file --build-tests \
-    --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" --triple arm64-apple-ios17.0-simulator -v \
+    --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" --triple arm64-apple-ios-simulator -v \
     2>&1 | tee "$CELL/ios.log"
-  grep -Eq 'apple-ios17\.0-simulator' "$CELL/ios.log"
+  grep -Eq -- '-module-name SearchFeatureStateCheckTests.*-target arm64-apple-ios17\.0-simulator' "$CELL/ios.log"
   cmp "$lock" "$EX/Package.resolved"
 done
 ```

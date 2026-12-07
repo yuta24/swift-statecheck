@@ -51,9 +51,20 @@ struct CartReplayTests {
 }
 // snippet:end cart-replay
 
-/// T17: every snippet in README.md is identical to the code between the markers here and in
-/// Sources/Examples/CartExample/CartExample.swift.
+/// T17: published snippets match the marked excerpts in the runnable examples.
 struct ExampleSnippetTests {
+    private static let tcaSource =
+        "Examples/TCAAdoption/Tests/SearchFeatureStateCheckTests/SearchFeatureStateCheckTests.swift"
+    private static let snippets: [(name: String, docPath: String, sourcePath: String)] = [
+        ("cart-model", "README.md", "Sources/Examples/CartExample/CartExample.swift"),
+        ("cart-specification", "README.md", "Sources/Examples/CartExample/CartExample.swift"),
+        ("cart-actions", "README.md", "Sources/Examples/CartExample/CartExample.swift"),
+        ("cart-tests", "README.md", "Tests/AcceptanceTests/ExampleTests.swift"),
+        ("cart-replay", "README.md", "Tests/AcceptanceTests/ExampleTests.swift"),
+        ("tca-trial-factory", "README.md", tcaSource),
+        ("tca-trial-factory", "docs/phase2/MIGRATION.md", tcaSource),
+        ("tca-search-specification", "docs/phase2/MIGRATION.md", tcaSource),
+    ]
     static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent() // AcceptanceTests
         .deletingLastPathComponent() // Tests
@@ -63,36 +74,55 @@ struct ExampleSnippetTests {
         try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
     }
 
+    private static func uniqueIndex(of marker: String, in lines: [String]) -> Int? {
+        guard let index = lines.firstIndex(of: marker), index == lines.lastIndex(of: marker) else { return nil }
+        return index
+    }
+
     /// Lines strictly between "// snippet:begin <name>" and "// snippet:end <name>".
     static func sourceSnippet(_ name: String, in text: String) -> String? {
         let lines = text.components(separatedBy: "\n")
-        guard let begin = lines.firstIndex(of: "// snippet:begin \(name)"),
-              let end = lines.firstIndex(of: "// snippet:end \(name)"),
+        guard let begin = uniqueIndex(of: "// snippet:begin \(name)", in: lines),
+              let end = uniqueIndex(of: "// snippet:end \(name)", in: lines),
               begin < end else { return nil }
-        return lines[(begin + 1)..<end].joined(separator: "\n")
+        let snippet = lines[(begin + 1)..<end].joined(separator: "\n")
+        return snippet.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : snippet
     }
 
-    /// The first ```swift block after the line "<!-- snippet: <name> -->".
-    static func readmeSnippet(_ name: String, in text: String) -> String? {
+    /// A single Swift fence immediately inside the matching Markdown markers.
+    static func markdownSnippet(_ name: String, in text: String) -> String? {
         let lines = text.components(separatedBy: "\n")
-        guard let marker = lines.firstIndex(of: "<!-- snippet: \(name) -->"),
-              let open = lines[marker...].firstIndex(of: "```swift"),
-              let close = lines[(open + 1)...].firstIndex(of: "```") else { return nil }
-        return lines[(open + 1)..<close].joined(separator: "\n")
+        guard let begin = uniqueIndex(of: "<!-- snippet: \(name) -->", in: lines),
+              let end = uniqueIndex(of: "<!-- /snippet: \(name) -->", in: lines),
+              begin + 2 < end,
+              lines[begin + 1] == "```swift",
+              lines[(begin + 2)..<end].firstIndex(of: "```") == end - 1 else { return nil }
+        let snippet = lines[(begin + 2)..<(end - 1)].joined(separator: "\n")
+        return snippet.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : snippet
     }
 
-    @Test(arguments: [
-        ("cart-model", "Sources/Examples/CartExample/CartExample.swift"),
-        ("cart-specification", "Sources/Examples/CartExample/CartExample.swift"),
-        ("cart-actions", "Sources/Examples/CartExample/CartExample.swift"),
-        ("cart-tests", "Tests/AcceptanceTests/ExampleTests.swift"),
-        ("cart-replay", "Tests/AcceptanceTests/ExampleTests.swift"),
-    ])
-    func readmeMatchesSource(name: String, sourcePath: String) throws {
-        let readme = try Self.read("README.md")
-        let source = try Self.read(sourcePath)
-        let expected = try #require(Self.sourceSnippet(name, in: source), "missing markers for \(name)")
-        let actual = try #require(Self.readmeSnippet(name, in: readme), "missing README snippet \(name)")
-        #expect(actual == expected)
+    @Test(arguments: ["README.md", "docs/phase2/MIGRATION.md"])
+    func documentationMarkersAreCovered(docPath: String) throws {
+        let documentation = try #require(try? Self.read(docPath), "could not read \(docPath)")
+        let actual = documentation.components(separatedBy: "\n").filter {
+            $0.contains("<!-- snippet:") || $0.contains("<!-- /snippet:")
+        }
+        let expected = Self.snippets.filter { $0.docPath == docPath }.flatMap { snippet in
+            ["<!-- snippet: \(snippet.name) -->", "<!-- /snippet: \(snippet.name) -->"]
+        }
+        #expect(actual.sorted() == expected.sorted(), "snippet markers in \(docPath)")
+    }
+
+    @Test(arguments: snippets)
+    func documentationMatchesSource(name: String, docPath: String, sourcePath: String) throws {
+        let documentation = try #require(try? Self.read(docPath), "could not read \(docPath) for \(name)")
+        let source = try #require(try? Self.read(sourcePath), "could not read \(sourcePath) for \(name)")
+        let expected = try #require(
+            Self.sourceSnippet(name, in: source), "expected one nonempty \(name) excerpt in \(sourcePath)"
+        )
+        let actual = try #require(
+            Self.markdownSnippet(name, in: documentation), "expected one nonempty fenced \(name) snippet in \(docPath)"
+        )
+        #expect(actual == expected, "\(name) in \(docPath) differs from \(sourcePath)")
     }
 }
