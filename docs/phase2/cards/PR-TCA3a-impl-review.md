@@ -1,6 +1,6 @@
 # PR-TCA3a 実装レビュー（D94）
 
-- レビュー対象: HEAD `1481a72` の作業ツリーにある未コミットの 3a 実装（X92）。`README.md`、`docs/phase2/MIGRATION.md`（新規）、`Examples/TCAAdoption/`（新規）、`Tests/AcceptanceTests/ExampleTests.swift`、`.github/workflows/ci.yml`、`.github/workflows/stability.yml`、`docs/phase2/cards/PR-TCA3.md` §6.4。
+- レビュー対象: HEAD `a304367`（旧 `1481a72`）の作業ツリーにある未コミットの 3a 実装（X92）。`README.md`、`docs/phase2/MIGRATION.md`（新規）、`Examples/TCAAdoption/`（新規）、`Tests/AcceptanceTests/ExampleTests.swift`、`.github/workflows/ci.yml`、`.github/workflows/stability.yml`、`docs/phase2/cards/PR-TCA3.md` §6.4。
 - 方法: 静的のみ。`git status --porcelain`、`git diff`、`nl -ba`、各公開 API の宣言の読み合わせ、リポジトリ内の lockfile とスパイクの lockfile の JSON 比較。ビルドとテストは実行していない（`xcrun swift test --help` で既定値だけ確認）。
 - 対象外: `Sources/`、`Tests/StateCheckTCATests/`、`docs/phase2/DESIGN.md`、`docs/phase2/cards/TCA-adapter-deep-review*.md`（X93）。T02・T13（3b）。
 
@@ -96,7 +96,7 @@
 
 ## D99 再確認
 
-- 対象: X97 が D94 の指摘に対して行った未コミット修正（HEAD `1481a72` の作業ツリー）。`README.md`、`docs/phase2/MIGRATION.md`、`Tests/AcceptanceTests/ExampleTests.swift`、`.github/workflows/ci.yml`、`docs/phase2/cards/PR-TCA3.md` と、照合に必要な `Sources/` の宣言だけを静的に確認した。ビルド・テストは実行していない。以下の行番号は X97 後（再確認時点）のもので、D94 本文の行番号は修正前のためずれている（例: D94 の `ExampleTests.swift:76–85` は現在 `:93–102`）。
+- 対象: X97 が D94 の指摘に対して行った未コミット修正（HEAD `a304367`（旧 `1481a72`）の作業ツリー）。`README.md`、`docs/phase2/MIGRATION.md`、`Tests/AcceptanceTests/ExampleTests.swift`、`.github/workflows/ci.yml`、`docs/phase2/cards/PR-TCA3.md` と、照合に必要な `Sources/` の宣言だけを静的に確認した。ビルド・テストは実行していない。以下の行番号は X97 後（再確認時点）のもので、D94 本文の行番号は修正前のためずれている（例: D94 の `ExampleTests.swift:76–85` は現在 `:93–102`）。
 
 ### 指摘ごとの判定
 

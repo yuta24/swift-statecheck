@@ -1,7 +1,7 @@
 # PR-TCA0 — ルートの TCA trait と同期 Store 接続
 
 - 作成　Codex（Task X38、2026-12-06）
-- 基点　`main` の `8635837`。先行 PR なし。規模 M。
+- 基点　`main` の `2245a8f`（旧 `8635837`）。先行 PR なし。規模 M。
 - 根拠　[Phase 2 DESIGN §2、§3.1、§5–8](../DESIGN.md)・[D31 の各対応節](../DESIGN-review.md)・[PR-P2 の実測](../../phase1/connection-probes.md#pr-p2phase-2-tca-store)
 
 ## 1. 目的と範囲
@@ -160,7 +160,7 @@ Linux の 3 ステップは初回の CI で確かめる。
 set -euo pipefail
 ROOT="$PWD"
 CHECK="$(mktemp -d "${TMPDIR:-/tmp}/statecheck-tca0.XXXXXX")"
-BASE=8635837  # 着手時点の main が進んでいれば、比較する着手時 SHA を明記する
+BASE=2245a8f  # 旧 8635837。着手時点の main が進んでいれば、比較する着手時 SHA を明記する
 SWIFT=(swift)
 if [[ $(uname -s) == Darwin ]]; then
   SWIFT=(xcrun swift)

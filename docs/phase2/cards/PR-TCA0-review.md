@@ -63,7 +63,7 @@ PR-TCA0 の範囲（manifest、trait CI、同期 smoke、`CoreDependencyTests` �
 
 ## 確認できたこと
 
-- 基点 `8635837` は現行 `HEAD` と一致し、`docs/phase2/cards/` だけが未追跡。DESIGN はコミット済み。
+- 基点 `2245a8f`（旧 `8635837`）は現行 `HEAD` と一致し、`docs/phase2/cards/` だけが未追跡。DESIGN はコミット済み。
 - 範囲は DESIGN §6 の PR-TCA0（manifest、trait CI、`CoreDependencyTests` の一時コピー、T00・T01・T15）と一致し、PR-TCA1 以降の実装（`StoreEffect`、公開 `StoreSystem`、Effect 追跡、隔離、T14、T11）を含んでいない。`:13-15` の後続範囲も DESIGN §6 と一致。
 - U2.3／D2.2 との一致: `from: "1.26.0"`（1.26.0 以上 2.0.0 未満）、既定無効の `TCA` trait、macOS の 1.26.0／1.26.2 両版必須、Linux は成立セル＋ダミー対照。`:35`・`:60-61`・`:90`。
 - manifest API（Xcode 27.2 `PackageDescription.swiftinterface`）: `Package(traits:)` の既定 `[]`、`Trait.trait(name:description:enabledTraits:)`、`Trait.default(enabledTraits:)`、`Target.Dependency.target(name:condition:)`、`product(name:package:…condition:)`、`TargetDependencyCondition.when(traits:)` が存在する。カードの `traits: [.trait(name: "TCA")]`・`.when(traits: ["TCA"])` はこの API に一致し、既定有効 trait は空になる。

@@ -1,7 +1,7 @@
 # PR-TCA2b 実装レビュー（Task G75）
 
 - レビュー　Pi（GLM、Task G75、2026-12-07）
-- 対象　Codex の X73 実装と X74 の TSan 直列化（未コミット、基点 `6ef87ac` = PR-TCA2a）
+- 対象　Codex の X73 実装と X74 の TSan 直列化（未コミット、基点 `836d6ea`（旧 `6ef87ac`） = PR-TCA2a）
 - 方法　静的レビュー。ビルド・テストは実行せず、値の再計算もしない。根拠は `nl -ba` の行番号と実装ソースの照合。実測値は X73・X74 の報告を前提とする。
 - 対象ファイル　`Tests/StateCheckTCATests/StoreTrialProbe.swift`（199 行）、`StoreSendCancellationTests.swift`（279 行）、`StoreParallelTrialTests.swift`（122 行）、`.github/workflows/stability.yml`（+129 行）、`docs/phase2/cards/PR-TCA2.md` §5.2。
 
@@ -80,7 +80,7 @@ T09・T12 はカード §4 の受け入れ値を偽合格なしに検査して�
 
 - §5.2 の T09・T12 の実測値は、上記の assertion と 1 対 1 で対応し（`StoreSendCancellationTests.swift` 62–76・240–247 行、`StoreParallelTrialTests.swift` 29–72 行）、言い過ぎは見つかっていない。「2b は 5 関数／11 ケース」も 4+1 関数・9+2 ケースで一致。「X73 時点の Swift と workflow は計 727 行」は 600（Swift）+127（X74 追加 2 行前の workflow）で整合する。
 - 見積もり超過（460–620 → 727 行）は理由付きで記録され、Phase 1 §9 の M（約 800 行）内であり、2a → 2b の分割規律は守られている。追加要因（対照の個別検査、失敗経路の回収、pin と途中ログ保存）は実コードにも対応するので妥当な説明。今後の目安値の更新は後続カード側の判断。
-- PR-TCA3 の申し送りは妥当。基点 `6ef87ac` でも観測予算切れが再現しているため「2b fixture 固有」ではなく利用者側環境の問題として README／移行ガイドへの記載（直列実行と観測予算の指定方法）は適切。TSan 着手保留の解除も、直列 TSan 両版合格（X74 実測）と §4.3 判断 (a) の確認（素の `CancellationError`・フラグ一致）を根拠にしている。
+- PR-TCA3 の申し送りは妥当。基点 `836d6ea`（旧 `6ef87ac`）でも観測予算切れが再現しているため「2b fixture 固有」ではなく利用者側環境の問題として README／移行ガイドへの記載（直列実行と観測予算の指定方法）は適切。TSan 着手保留の解除も、直列 TSan 両版合格（X74 実測）と §4.3 判断 (a) の確認（素の `CancellationError`・フラグ一致）を根拠にしている。
 - 唯一の文書不整合が中程度 1（§6.3 の未更新）。
 
 ## コミット前に必要な修正

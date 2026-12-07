@@ -1,0 +1,71 @@
+# Git 履歴の SHA-1 移行
+
+2026-12-07（JST）に、`yuta24/swift-statecheck` の `main` を SHA-256 から SHA-1 に移行した。旧リポジトリは `yuta24/swift-statecheck-sha256` に改名し、非公開のアーカイブとして保存した。移行前の GitHub Actions 実行履歴と署名付きの初回コミットはこのアーカイブで参照できる。 [旧リポジトリ](https://github.com/yuta24/swift-statecheck-sha256)
+
+## 移行の理由
+
+SwiftPM 6.4.2 は SHA-256 形式の Git リポジトリをパッケージ依存として解決できなかった。`GitRepository.swift` のツリーの読み取り処理は、`git ls-tree` のオブジェクト ID を 40 桁固定で処理する。旧リポジトリを `file://` で依存に指定した実測では、取得後に 64 桁のツリー項目を読み取れず、`unexpected tree entry` で解決が止まった。 [SwiftPM 6.4.2 の `GitRepository.swift`](https://github.com/swiftlang/swift-package-manager/blob/swift-6.4.2-RELEASE/Sources/SourceControl/GitRepository.swift#L1120-L1164)
+
+## 変換と検証
+
+- Git 2.56.0 の `git fast-export --signed-commits=strip --reencode=no` で旧 `refs/heads/main` の履歴を取り出し、`git init --bare --object-format=sha1` で作ったリポジトリに `git fast-import` で取り込んだ。移行時の履歴は `main` の 50 コミットで、タグはなかった。入出力の marks で全コミットを一対一に対応付けた。
+- 全 50 コミットで親の対応と順序、作者・コミッター情報、メッセージ、ツリー内のパス・モード・型を照合した。7,754 ファイル項目の内容がバイト単位で一致し、変換先の `git fsck --full --strict` も成功した。
+- 初回の `Initial commit` に含まれていた `gpgsig-sha256` 署名を 1 件取り除いた。署名対象のコミットデータが変わり、変換後のコミットを署名で検証するには新たな署名が必要になるため。
+- SwiftPM 6.4.2 で、変換後のリポジトリを `file://` で Core 専用パッケージの依存に指定した。完全な SHA-1 revision と `branch: "main"` の両方で依存解決、ビルド、実行に成功した。
+
+## コミット ID の対応
+
+移行時の `main` の 50 件を初回コミットから順に示す。旧 revision で固定している場合は、対応する SHA-1 を使う。パッケージ URL は引き続き `https://github.com/yuta24/swift-statecheck` を使う。
+
+| 旧 SHA-256 | 新 SHA-1 |
+| --- | --- |
+| `ce2d517b66e2c54e4a9193b4e92b20a646a09ae6494a6ec56fc45adccd595a64` | `3252c3b06b9629319c35c4e260eede521acc2caf` |
+| `aeea4f55f7cdb8bc1a11156eeccab2416da7465fb2a43792dfb4a7d5f31b038f` | `01feebf7a78570dced05e5b84d4a2332e6133d4c` |
+| `e35e9a025bb47bd2fdda2e35f88d8f9d42e8e4013ed77ed52463c1a38c45dc2a` | `3ea6552a757f866a138e93ee7856674a4567d0e8` |
+| `818d0e27f5715bf823782e627ac543cdaba5b63ff485f0283ff610dc05da2919` | `12c5f8685e728595917a4fc0efaea41eec8f3921` |
+| `e28d43dcd99b5804b33162630508790549fa669cc96010d8f8a8f11aab74055b` | `192c70d5a6d7203dd1d352c33f1096bc6043b31b` |
+| `a1aedd88953d4a7373faf2592f8712f5f262087958374896ab697804963259da` | `daf3ed0b7d1591dab324eee17c5eaae3986849d6` |
+| `f0df6d35f219ae9df585ebcf64a7a0c06ab279489751d0ba9071bb8049095c0a` | `3923bbd54a494660c8a9d6d1509fd3239a8b356d` |
+| `6aec1fcddb14d111e0cf7341f3ef7b317109409ecce411d66c85517ff616dee1` | `201892883c5830c66e32b9502b11024a41ac1772` |
+| `3f2d68a43d706317bd382b67c9cb599a2b5727dec0a7467812e6a70182f21c6f` | `1beebd1d1fca838a62834a25fd5398a794a4f0cb` |
+| `9d4a1f9e043f6402e0dd43298cca51ba3e1f7c447d13dc497217473de31d9c43` | `07010416b02bb1e2ddf887e7b908f0191ec31c3a` |
+| `d0c8c44598a1c93920378a377605b1c23db0114a356edd7ff66a1e63bc1f9f4c` | `d83eccec979463cbe6ec47833575d5bb9366ae75` |
+| `437c39771450a026c1fb891aaae553ccaa0db76296c96debc9efc4158f873df6` | `4d2b4a80c712297cf30cdf51f6e7adce137d16f6` |
+| `3c04cc8c3cec9391d0a56176e2478062af74231b9c3f6228245180a0c61d8b33` | `0750a3ed78baff7b2a8b732a79b297762ee20898` |
+| `a9601f58fe18f4120109dafd510777f5e34f8ba96e6ec8a12e1909bf728c56fe` | `5f52441af953b322644bcad81b0367c3b7f04f19` |
+| `09e71d22222d70c1ad445693a26f5fd33a25528bcfc2a22f3ec3e063819dd2ef` | `60df4d2582adb2dafe85ee8ddf004e4517bbb5d0` |
+| `cac3179a0cb8e2412e82c1701b9710e6cf77cd3ea9807799b6cfcc0e80f0303e` | `f2941968b1802f7da2ed173d84dd42fd21434c5e` |
+| `9413dca339125dd9382d60b4f0debbcd902dbed9a86b50ba8b9898077472d6d0` | `427ad5726d79b86579c255e12c234500d7a88db3` |
+| `1ec97ec57d3da8744f35e8eec78c60bfc39591a7cdca8b7dfb47553364b2aaab` | `06f7e224d0c7f4e41fef5af2f2b7e1bf46cc0334` |
+| `3b283dea75fc145ac5b393275204b226247d4d4b804c5b5a1cdd5820d5732e96` | `41aa6e8a5972f5dfef6fc066a0bcec62e05e80c9` |
+| `32d2a8df4038d3a4e51ab158abd58012c3f991e60bf255a14ae37f538c74b3e8` | `996362a34e22515f1634a2cc61d8a286e7a0259d` |
+| `12ec29b45bb8c6b814df127ddef020d117c8c41001c6728e4df30376b3589fb6` | `c1a89f7028237d365c31e07561a0fd3e7a07a313` |
+| `0cbb9346abee7e7dffda94c93ca36968a52d34ee2c61c84de07dc94d186c817f` | `06e05e69f353a2acd91599bad0630c074c21d9c7` |
+| `663ddc7f591421d87adaeb7920038e0b738a79ecd2c8d45985048824415f5075` | `9a59361b4c5de8ad8e997f6cccdb48b29e26f6dc` |
+| `bf1593cd93312966ac95b0ebd3e98cf43a8dff7be1fdb95474ae8e4f7c955232` | `d80b9181fd7b132299cde4ead25924ad5a863b40` |
+| `0e79a8d9b9f4531700495d1b2ea96fdc2aeb4374634d0ae97629a1b7eebf8736` | `a153c5e08ea111c9946b231cee43fc7d17eecdb6` |
+| `bb8dcc53e2e710cae3d96218dc80e92bff14d75d6a076548aa82aab72dc25cc7` | `7ef57d193347fd3620be410881199df2d3927ab0` |
+| `ad9a725cd992ac75f094d2b3866af5117f0b061986be28f9ae8ec5326f863340` | `2e31600c5716b7767e87ad3127afca4dcd25ae1b` |
+| `32aa2f3eea8459e69e4781092cac1f247f963c47bf8443ce1378c0d7a300e9c0` | `4e1390463c931ae5ca9eb6b3ae8fdeca6515c9d4` |
+| `351386ba978b2379fc0cebb58290aac6f780bdf853f0236eda983eec5f532d49` | `86632d2399f4dbfe0a0361389267e30d90ec00c0` |
+| `d0c4ba44484ad4541b98a732693a87e0c91082193d36557bf64b21a3ddf5ce6c` | `3371152e529f79c5ba7d56b8a53a125dca75b5c0` |
+| `63ca61a7418ef8cc0f5efe08278256fa3df269d51376ad9dd643a03723f3099a` | `b7047f301527f1f333633a05b0740e59690476d3` |
+| `65fa83366e9d715d87ac775bfb8df454f77b1a5d7a9da8657fae68cdff924f05` | `2acac47a67b5bee538c57ddf8639aae6d3069b61` |
+| `3bfaf61a1689b618cef4d874b676ac02709cd668d900936d87ea1aaf7cd5a35c` | `c52250280474972f8ecf7ebe146bbf847fa87173` |
+| `ffc9316ac6e97a91ca65ab88f6216c9f3d550b37ec79d2a9bb3ce4ea1e3dfeea` | `2bd788d6bdb205411bd90ee0ca1299826e291011` |
+| `8756538edec489091a6037a87650a00d11981c2ed178edd1da11ca46423dfa3e` | `75bc77d57be31a4d56175414854b495482542a32` |
+| `b37ed79e1ecafbe2ce1c58123d37b8e43b36db036319812838737bb5cb9b23c7` | `0551fd0164d14f817cfef49a1a4cb13f38eb0968` |
+| `59a0160c9169201e680a4dd2ecb8b78c319d3780809270869d6d5bf08f0adc10` | `e58e896b6d2e7de0d31c2868710f0a677994afa9` |
+| `488c38ad3d2c4201e3a45399ef6e6748bc991a7dbb208d69008a2e8e004834fa` | `c269a7330f82663b55e02ed85d8cd0483992d93d` |
+| `8635837c19cdad335040d5ecfcc1235e623cb593f05aeba80b5d5a16bf121e5e` | `2245a8f4fc2e7288575288777878cf5d4ffa5117` |
+| `bd53cd24bab79ea260ddf66fe75406a08653e4a964e9d264afcef503a1cf0c31` | `30dd5607cc989e88e3ebb0a6811e979ef2fa29d4` |
+| `809ac26e89df33d3cdeaab6a45ccac823c984f59f4182bba095facd6d9256ce0` | `443be1ffaa32172db3c6369c5de599af22d2d0fa` |
+| `c8aad164c00eee377afe7f258a0338a0066b715e53d13210b5617a75ea0a39da` | `3b69bac28c03f56a8ad301e2afa56a21df8208ab` |
+| `dc4a5685dd9348b2dadac964ebfafaba8f2cc92deb355ddab517b1ca2fd79696` | `7cf97bbd9e78d810a0105c4bdd1c30ad27e24ba3` |
+| `9eb3ee4ec329a259f84d6e03cc48c1869c86444db46cc840b264927de2891f21` | `e938fafe87d70e4e3ec36d62ef9fd39863af63bd` |
+| `34b05b86e20a027322a67648dbe8082d678e1d592a300c4f96c57338168aa576` | `d3ca02d02904c377b1a9ca658ee1f5a21b435066` |
+| `6ef87ac14e36147bbcdc0cbcb64e46161b5d6d3f1a5c6091f5350be297096c84` | `836d6eac260d808c6ca9f2d9062692ce48b3abd5` |
+| `2e7c69a4c66feab16c3f71c4f14eea0d3d119ebacf39b823ddabbe61c190450c` | `ff47666e1f57d4da51f09bc50e9ad8fc0d9abf7b` |
+| `1481a7240b41140a06d3525bc44489e6104fb47bed5778ea028c9bb1aeb53bbc` | `a304367a987c2f610c8a8fde7dc1e494bf75ded7` |
+| `8501b0ed8a52a939c9a9b0462b3a6647e78b00490d62a57fe8885c44c4ab28fd` | `ec0265692dfeb42154a25a9d1a821a742cca4304` |
+| `453d67b196d643b8357d45564250101be8fa3260bd0ab8ae2a5dabc8912c8171` | `ee90edebf7d169f96f3f03a4d5a2afd570c8aa9e` |

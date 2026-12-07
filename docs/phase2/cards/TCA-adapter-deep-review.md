@@ -2,7 +2,7 @@
 
 > C90 の再現と G91 の検証で、通常の `explore { StoreSystem(...) }` では最後の観測から配送閉鎖まで、および観測から次の `send` までに送信口の使用が割り込まないことを確認し、中程度 2 件を軽微に引き下げた。PR-TCA2c では、配送閉鎖後も本体終了後の送信口使用を記録し、隔離判定までに検出した場合は `effectSenderOutlivedBody` を隔離未確認の理由に加える。手と手の間で閉じた場合の `.deliveryClosed` の扱いと検出の限界は DESIGN に追記した。 [再現（C90）](TCA-adapter-deep-review-reproduction.md) · [検証（G91）](TCA-adapter-deep-review-verification.md)
 
-対象は HEAD `6ef87ac` の `Sources/StateCheckTCA/{StoreSystem,StoreEffect,EffectTracker,StoreDependencyScope}.swift`。並行性と正しさを中心に、Core の `TestSystem` 契約（`Sources/StateCheckCore/System/TestSystem.swift`）、`TrialRunner`（`Sources/StateCheckCore/Exploration/TrialRunner.swift`）、TCA 1.26.2 の `Core.swift`・`Effect.swift`・`Store.swift`（SwiftPM キャッシュの git から `git show 1.26.2:<path>` で読んだ）と突き合わせた。ビルド・テストは実行していない。結論はすべてコードを読んで出したもので、推測は推測と明記する。
+対象は HEAD `836d6ea`（旧 `6ef87ac`）の `Sources/StateCheckTCA/{StoreSystem,StoreEffect,EffectTracker,StoreDependencyScope}.swift`。並行性と正しさを中心に、Core の `TestSystem` 契約（`Sources/StateCheckCore/System/TestSystem.swift`）、`TrialRunner`（`Sources/StateCheckCore/Exploration/TrialRunner.swift`）、TCA 1.26.2 の `Core.swift`・`Effect.swift`・`Store.swift`（SwiftPM キャッシュの git から `git show 1.26.2:<path>` で読んだ）と突き合わせた。ビルド・テストは実行していない。結論はすべてコードを読んで出したもので、推測は推測と明記する。
 
 行番号は HEAD のもの。TCA の行番号は 1.26.2 タグのもの。
 

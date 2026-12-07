@@ -1,7 +1,7 @@
 # PR-TCA3 — README と利用側の導入
 
 - 作成　Claude（Task C79、2026-12-07）
-- 基点　`main` の `2e7c69a`（PR-TCA2b、T09・T12、Stability）。このコミットの CI 成功を着手条件とする（CI 結果は要確認）。着手時の SHA と CI 結果を §6.4 に記録する。
+- 基点　`main` の `ff47666`（旧 `2e7c69a`）（PR-TCA2b、T09・T12、Stability）。このコミットの CI 成功を着手条件とする（CI 結果は要確認）。着手時の SHA と CI 結果を §6.4 に記録する。
 - 根拠　[Phase 2 DESIGN §1.1、§2.3、§3、§4、§5 の T02・T11・T13、§6、U2.4](../DESIGN.md#23-利用側の宣言と-xcode)・[PR-TCA1 §5.2 の T11 結論表](PR-TCA1.md#52-実装時の記録欄)・[PR-TCA2 §5.2](PR-TCA2.md#52-実装時の記録欄)・[PR-TCA0 の外部利用側](PR-TCA0.md#61-無効外部利用側公開-apiネットワーク不要)・[T11 移行試作](../../../Spikes/Phase2T11Migration/README.md)
 
 ## 1. 目的と範囲
@@ -209,7 +209,7 @@ PR-TCA2b の X73 では、並列実行の TSan で既存の T03・T10 が壁時�
 
 #### 3a 実装記録（X92、2026-12-07）
 
-- 着手時は `1481a7240b41140a06d3525bc44489e6104fb47bed5778ea028c9bb1aeb53bbc`。基点 `2e7c69a` の [CI](https://github.com/yuta24/swift-statecheck/actions/runs/47739773241) と [Stability](https://github.com/yuta24/swift-statecheck/actions/runs/47744021267) は成功。着手時 SHA の [CI](https://github.com/yuta24/swift-statecheck/actions/runs/47745483676) は着手時点で実行中、その後成功。
+- 着手時は `a304367a987c2f610c8a8fde7dc1e494bf75ded7`（旧 `1481a7240b41140a06d3525bc44489e6104fb47bed5778ea028c9bb1aeb53bbc`）。基点 `ff47666`（旧 `2e7c69a`）の [CI](https://github.com/yuta24/swift-statecheck-sha256/actions/runs/47739773241) と [Stability](https://github.com/yuta24/swift-statecheck-sha256/actions/runs/47744021267) は成功。着手時 SHA の [CI](https://github.com/yuta24/swift-statecheck-sha256/actions/runs/47745483676) は着手時点で実行中、その後成功。
 - tools-version 6.1 の最小利用側 manifest で着手前に全体を resolve すると TCA 1.26.2 が選ばれた。例の lockfile を生成した両セルの初回 resolve も 1.26.2。J4 の全コピー範囲・両版 strict CI と、T17 の文書パス・マーカー検査を含め、更新見積もりは 528–785 行（lockfile を除く）、55–80 分。3a を一括実装し、実差分は 600 行だった。
 - J2 の例は tools-version 6.1、Feature は TCA のみ。共有する非隔離の `transition` に検索入力・クリア・内部応答の状態更新を移し、製品の `body` はコマンドをネイティブ `Effect`、テストは `StoreEffect` に変換する。外部入力は `.searchQueryChanged`、Effect の送信は内部 `.searchResponse`。試行の `.run` は MainActor で本体を実行し、検索を別 actor に委譲する。試行ごとに新規の Store と検索 actor を作り、依存を `wrapAsync` で包んで隔離を宣言する。型付き製品の `asEffect()` 経路、合成と ID 取消はガイドでスパイクの結果と制約を示した。
 - 製品側は TCA のネイティブ `.run` の本体を維持し、MainActor 上の `Send` を `await` で呼ぶ。共有遷移の抽出で製品側の本体の実行隔離は変わらない。試行側では `StoreEffect.run` が本体を MainActor に隔離しており、検索依存を通じて処理を別 actor に委譲する。

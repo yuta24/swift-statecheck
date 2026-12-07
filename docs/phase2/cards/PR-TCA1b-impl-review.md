@@ -1,7 +1,7 @@
 # PR-TCA1b 実装レビュー
 
 - レビュー　Pi（Task G55、2026-12-06）
-- 対象　`main`（`809ac26`）上の未コミット差分。`Sources/StateCheckTCA/{StoreEffect,StoreSystem,EffectTracker}.swift`、`Tests/StateCheckTCATests/{StoreEffectFixture,StoreEffectTests}.swift`、`docs/phase2/DESIGN.md` §3.1–3.2、カード §5.2。
+- 対象　`main`（`443be1f`（旧 `809ac26`））上の未コミット差分。`Sources/StateCheckTCA/{StoreEffect,StoreSystem,EffectTracker}.swift`、`Tests/StateCheckTCATests/{StoreEffectFixture,StoreEffectTests}.swift`、`docs/phase2/DESIGN.md` §3.1–3.2、カード §5.2。
 - 方法　静的レビューのみ。指示どおりビルド・テストは実行していない。有効側（trait 有効 2 セル）の実行結果は [X53 報告](../../.build/agent-reports/X53-report.md)とカード §5.2 の記録に依る。`/private/tmp/.../x53/` のログはリポジトリ外のため照合していない。Spikes/Phase2T11Migration は対象外とした。
 - 検算　新規 Swift 5 ファイル 905 行、文書 +18/−9 行、13 テスト関数、新規ファイルの `public` 宣言 0 件 — いずれも X53 報告の記録と一致。
 

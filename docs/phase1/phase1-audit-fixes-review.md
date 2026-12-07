@@ -2,7 +2,7 @@
 
 ## 総評
 
-監査で再現した 0 手再生の停止理由と、257 個の選択値を codec なしで報告したときの案内は、どちらも修正を確認した。対応する回帰テストは現行ツリーで通り、修正前の `351386b` では指摘どおりに失敗した。1 手以上の停止理由、T16・T20、README のスニペット 5 個も確認した。残件は、codec 自体が失敗した場合の案内と、文書に残る実装との差分。Linux Core ジョブの制限を Phase 1 で受け入れる決定は、現行の workflow と整合している。
+監査で再現した 0 手再生の停止理由と、257 個の選択値を codec なしで報告したときの案内は、どちらも修正を確認した。対応する回帰テストは現行ツリーで通り、修正前の `86632d2`（旧 `351386b`）では指摘どおりに失敗した。1 手以上の停止理由、T16・T20、README のスニペット 5 個も確認した。残件は、codec 自体が失敗した場合の案内と、文書に残る実装との差分。Linux Core ジョブの制限を Phase 1 で受け入れる決定は、現行の workflow と整合している。
 
 ## 重大な問題
 
@@ -32,7 +32,7 @@
 
 - **0 手再生と 1 手以上の対照。** 空の `Trace<Int>` で `awaitBoundary` 内から取り消し、`tearDown` が `.notConfirmed` を返す監査条件を公開 API で再現した。`TrialEnd.reason == .cancelled`、`lastObservedStepCount == nil`、再生の `verdict == .incomplete(.init(code: .isolationNotConfirmed))`、`stopReason == .cancelled`、入力・送信・観測の件数はすべて 0 だった。空の選択列でも `.cancelled`。空のトレースで初期境界を観測してから隔離未確認になった場合は `.completed`。1 手・2 手ではいずれも、最終手を送信して観測前に取り消すと `.cancelled`、最後の境界まで観測した後の隔離未確認は `.completed`。正の入力手数に対して、旧コードの観測数の既定値 0 と新コードの `nil` はどちらも完了条件を満たさない。 [ReplayRunner.swift:14–35](../../Sources/StateCheckCore/Replay/ReplayRunner.swift#L14-L35) · [TraceTests.swift:297–322](../../Tests/StateCheckCoreTests/TraceTests.swift#L297-L322)
 - **257 個の実結果と T16・T20。** 1 手 1 値の探索を縮小なしで 257 手目に違反させた。codec 未指定では添付は `nil` で、codec を案内する文が 1 行出た。符号化に成功すると添付の `choices.values` に 257 個あり、添付の案内も 1 行だった。両方で `Replay choices:` の行は出ない。256 個では `Replay choices:` が 1 行あり、違反・観測不能・送信エラーの選択列再生、自由文の改行による行の偽造防止、issue の件数・呼出元、codec 例外時の issue 保持の各テストが通った。257 個でも `.redacted` の既定設定と `includeChoices: false` では上限の案内を含む選択列関連の行と添付の選択列が省かれた。T20 の文面・添付・Core の秘匿テストは合格。別実行の添付 smoke test では `statecheck-result.json` の `status`、2 手のトレース、選択値 4 個と `observed` の省略を検査した。 [IssueTextTests.swift:108–143](../../Tests/StateCheckTestingTests/IssueTextTests.swift#L108-L143) · [StateCheckTestingTests.swift:72–220](../../Tests/StateCheckTestingTests/StateCheckTestingTests.swift#L72-L220) · [StateCheckTestingTests.swift:315–359](../../Tests/StateCheckTestingTests/StateCheckTestingTests.swift#L315-L359) · [TraceTests.swift:598–665](../../Tests/StateCheckCoreTests/TraceTests.swift#L598-L665) · [AttachmentSmokeTests.swift:6–21](../../Tests/StateCheckTestingTests/AttachmentSmokeTests.swift#L6-L21)
-- **修正前の回帰テスト。** `.git/worktrees` への書き込みが拒否されたため、scratchpad に `git archive 351386b` を展開し、変更後の `TraceTests.swift` と `IssueTextTests.swift` だけをコピーして各テストを個別に実行した。いずれもビルド成功後に終了コード 1。`cancellationBeforeInitialObservationOfEmptyTraceIsCancelled` は実値 `.completed` で停止理由の期待が 1 件失敗。`limitIs256Values` は codec なしで従来の添付案内が出て 2 件失敗し、codec ありの対照は通った。一時コピーは削除済み。 [TraceTests.swift:321](../../Tests/StateCheckCoreTests/TraceTests.swift#L321) · [IssueTextTests.swift:108–128](../../Tests/StateCheckTestingTests/IssueTextTests.swift#L108-L128)
+- **修正前の回帰テスト。** `.git/worktrees` への書き込みが拒否されたため、scratchpad に `git archive 86632d2`（旧 `351386b`）を展開し、変更後の `TraceTests.swift` と `IssueTextTests.swift` だけをコピーして各テストを個別に実行した。いずれもビルド成功後に終了コード 1。`cancellationBeforeInitialObservationOfEmptyTraceIsCancelled` は実値 `.completed` で停止理由の期待が 1 件失敗。`limitIs256Values` は codec なしで従来の添付案内が出て 2 件失敗し、codec ありの対照は通った。一時コピーは削除済み。 [TraceTests.swift:321](../../Tests/StateCheckCoreTests/TraceTests.swift#L321) · [IssueTextTests.swift:108–128](../../Tests/StateCheckTestingTests/IssueTextTests.swift#L108-L128)
 
 監査の「文書と実装の食い違い」は、§4.7 と §10.1 を最後の行にまとめて照合した。
 
@@ -52,7 +52,7 @@
 
 ## 修正の確認（X19）
 
-HEAD `351386b` に対する作業ツリーの差分で、G17 が報告した 8 件を確認した。
+HEAD `86632d2`（旧 `351386b`）に対する作業ツリーの差分で、G17 が報告した 8 件を確認した。
 
 | 指摘 | 判定 | 確認結果・修正案 |
 | --- | --- | --- |

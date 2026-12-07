@@ -2,7 +2,7 @@
 
 対象: `docs/phase2/observation-budget-investigation.md`（C78、未コミット）。検証者は Pi（G82）。ビルドとテストは実行していない。方法は次のとおり。
 
-- 文書が挙げるファイル:行を、リポジトリの実コードと `nl -ba` の行番号で照合した（Sources・Tests・docs/phase1・phase2 の DESIGN、cards/PR-TCA1・PR-TCA2）。Sources と Tests は `git status` で未変更（HEAD `6ef87ac` と同じ）なので、行番号はそのまま当てはまる。
+- 文書が挙げるファイル:行を、リポジトリの実コードと `nl -ba` の行番号で照合した（Sources・Tests・docs/phase1・phase2 の DESIGN、cards/PR-TCA1・PR-TCA2）。Sources と Tests は `git status` で未変更（HEAD `836d6ea`（旧 `6ef87ac`）と同じ）なので、行番号はそのまま当てはまる。
 - X73 のログ（`/private/tmp/claude-501/s/737580278225/scratchpad/x73/`）の該当行を読んだ。`tsan.log` の 283・292–300・309・314–330・454–465・583–606・614、`tsan-serial.log`（両版の末尾と :179–200）、`tsan-focused-T03.log:26–30`、`repeat-1.log` を確認した。
 - 文書が「推測」とした TCA の `.run` の両版同一性は、依存キャッシュの git リポジトリ（`~/Library/Caches/org.swift.swiftpm/repositories/swift-composable-architecture-0fbbcc21`）で `git diff --stat 1.26.0 1.26.2 -- Sources/ComposableArchitecture` を実行して確かめた（オーケストレーターの許可済みの手順）。
 
@@ -87,7 +87,7 @@ T03・T10 の本体として `StoreInputFixture.swift:139–145,199` が挙が�
 
 ## G87 再確認
 
-検証者は Pi（G87）。HEAD `2e7c69a` 上で `observation-budget-investigation.md` を `nl -ba` の行番号で読み直し、Codex が挙げたログの行と引用先のコードを実物と照合した。静的確認のみで、ビルド・テストは実行していない。
+検証者は Pi（G87）。HEAD `ff47666`（旧 `2e7c69a`）上で `observation-budget-investigation.md` を `nl -ba` の行番号で読み直し、Codex が挙げたログの行と引用先のコードを実物と照合した。静的確認のみで、ビルド・テストは実行していない。
 
 - **M1（解消）。** §6 の案 E の行（調査文書 104 行目）の効果欄に「待機から戻っても観測不能なら Core の自前判定が残る」が入った。続く本文（111 行目）は「タイマーが判定した時点でまだ観測不能ならアダプターが確定し、Core は `awaitBoundary` 後の `currentBoundary()` が観測不能で採用できる終端理由がなく、経過が予算以上なら `detail` なしの `observationBudgetExceeded` を作る」と明記しており、`TrialRunner.swift:372–381`（自前判定は `:380–381`、`detail` なしの `.init(code:)` が `:381`）と一致する。案 E の本文（109 行目）の「予算ゼロでは入口で即時判定する（`:119–122`）」は `EffectTracker.swift:119–122`（`:119` の `wallClock <= .zero` で `:120–121` の確定と通知）と一致する。表（104 行目）に影響先の T06（`StoreEffectTests.swift:225–252`、タイマーを止めて期限時点の未完了 ID を検査する `t06BodyEndingAtDeadlinePreservesUnfinishedIDs`）が記載され、隔離期限の T08 が外れたのは適切な入れ替えである。案 H（107 行目）は `tracker.start(id)` 起点の案として `EffectTracker.swift:67–71`・`StoreSystem.swift:145–152` を出典に追加され、Core の独自判定と残予算（`TrialRunner.swift:365–389`）、`docs/phase1/DESIGN.md:387` と `docs/phase2/DESIGN.md:209,213`・`cards/PR-TCA1.md:181` の契約見直し、停止条件**該当**と採否はユーザー判断を備え、停止条件の枠組みから外れていない。§1・§6.1 の推奨に案 H が列挙されていない点は軽微 N1 を参照。
 - **M2（解消。Codex の見送り判断は正しい）。** 挙げられた 8 行を実物のログで確認した。1.26.2 の `tsan.log:441` は `result.verdict → .notQuiescent(... observationBudgetExceeded ...)`、`:445` は `detail → "effectBodiesPending, unfinishedEffectIDs=[1]"`（seed 2）、`:569,573` は同形（seed 0）。1.26.0 の `tsan.log:335,339`（seed 0）と `:372,376`（seed 2）も同形で、いずれも `StoreInputTests.swift:36` の `result.verdict == .passed` 失敗の展開に直接記録されていた。G82 が「判定そのものがログに現れない」としたのは、§2 の表が挙げていた `tsan.log:314–330,454–465`（T10・T08）を見ての指摘であり、T03 の行は指摘の範囲外にあった。Codex が T03 の判定行を特定して§2 の表（調査文書 23 行目）の出典に `tsan.log:439–446,567–574`・`1.26.0/tsan.log:333–340,370–377` を追加したため、推定扱いに落とす必要はなく、出典の追加で十分である。対応は正しい。同じ行の追記で、§2 の T10・T08 行（24 行目）に 1.26.0 の出典 `tsan.log:388–395,488–495` が加わったことも `nl -ba` で確認した（verdict が `:390,492`、`isTimingDependent` の失敗が `:396`）。

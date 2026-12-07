@@ -1,6 +1,6 @@
 # PR-P2（Phase 2 の接続プローブ）の実装レビュー
 
-- 対象: `Spikes/Phase2StoreProbe/` の全ファイル、`docs/phase1/connection-probes.md` の PR-P2 の節。実装は未コミット（基点 `63ca61a`、未追跡ファイル 8 件のみ）。
+- 対象: `Spikes/Phase2StoreProbe/` の全ファイル、`docs/phase1/connection-probes.md` の PR-P2 の節。実装は未コミット（基点 `b7047f3`（旧 `63ca61a`）、未追跡ファイル 8 件のみ）。
 - 方法: カード `docs/phase1/cards/PR-P2.md` と修正後レビュー `docs/phase1/cards/P2-P3-cards-review.md`、実装者の報告 `logs/X21-report.md`、Core の実装（`TestSystem.swift`、`TrialRunner.swift`、`Exploration.swift`、`Results.swift`）を読んで照合した。`Spikes/Phase2StoreProbe` に対して `xcrun swift build --build-tests`（17.24 秒、成功）と `xcrun swift test`（8 件合格）を `--disable-sandbox --scratch-path …/build-p2` で実行した。ルートのビルド・テストは再実行していない（実装者の記録に依存）。
 
 ## 総評

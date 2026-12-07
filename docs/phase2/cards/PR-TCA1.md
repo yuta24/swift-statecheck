@@ -1,7 +1,7 @@
 # PR-TCA1 — 型付き Effect、境界と終了契約
 
 - 作成　Codex（Task X44、2026-12-06）
-- 基点　`main` の `bd53cd2`。先行カードは PR-TCA0。
+- 基点　`main` の `30dd560`（旧 `bd53cd2`）。先行カードは PR-TCA0。
 - 2026-12-06 の決定　カードはこの1ファイルに置き、PR-TCA1a（§3）、PR-TCA1b（§4）の順に直接コミットする。結果は §5 に記録する。 [D45 レビュー](PR-TCA1-review.md)
 - 根拠　[Phase 2 DESIGN §3–8](../DESIGN.md#3-公開-api-案)・[D31 の対応と再確認](../DESIGN-review.md#対応codex)・[PR-TCA0 のカード](PR-TCA0.md)・[PR-TCA0 実装レビュー](PR-TCA0-impl-review.md)
 
@@ -21,7 +21,7 @@ PR-TCA1a は新規の `StoreRuntimeIssueTests.swift`、T11 の独立スパイク
 
 | ファイル | 変更 |
 | --- | --- |
-| `Package.swift` | 既存。1a は基点 `bd53cd2` とバイト一致。`import ComposableArchitecture` 経由で T14 の reporter API を使う（§3.1）。 |
+| `Package.swift` | 既存。1a は基点 `30dd560`（旧 `bd53cd2`）とバイト一致。`import ComposableArchitecture` 経由で T14 の reporter API を使う（§3.1）。 |
 | `Sources/StateCheckTCA/StateCheckTCA.swift` | 既存。1c で仮の `SynchronousStoreSystem` を削除し、下記の `StoreSystem.swift` に置き換える。 |
 | `Sources/StateCheckTCA/StoreSystem.swift` | 1b で内部の `StoreSystem`、`StoreSystemError`、`NonExternalActionError` を追加し、Store、入力述語、同期の reducer 橋渡し、StoreTask、境界を実装する。1c で `TestSystem` に適合し、終了・隔離と公開 API を揃える。 |
 | `Sources/StateCheckTCA/StoreEffect.swift` | 1b で内部の `StoreEffect`、理由と制限付き送信口、製品用 `asEffect()`、試行への内部変換を実装する。公開は 1c。 |
@@ -40,7 +40,7 @@ PR-TCA1a は新規の `StoreRuntimeIssueTests.swift`、T11 の独立スパイク
 ### 3.1 T14 と reporter の依存
 
 1. **T14。** 両版の通常の `Store` で、ゲートに残る本体への `StoreTask.cancel()`（Store を保持）と、本体が残っている状態での Store の解放（取消と区別する対照）を試す。弱参照で Store の解放を確認し、起動前・起動後、解放時・解放後の処理・後始末の各時点を記録する。発生操作を切り分けられるよう `withIssueReporters` のスコープに Store の生成からゲート解放・終了通知までを含める。同じ Store の経路から意図的に raw `Effect.run` の非キャンセルエラーを 1 件報告させる陽性対照を置き、メッセージと件数で reporter の捕捉を証明する。
-2. 2026-12-06 の決定に従い、`Package.swift` は基点 `bd53cd2` の内容を使う。T14 は `import ComposableArchitecture` から、TCA が再エクスポートする `Dependencies` 経由で `IssueReporting` の `withIssueReporters`、`IssueReporter`、`IssueSeverity` を使う。Swift 6.4.2 の TCA 1.26.0 では overlay の `_IssueReporting` が推移依存の `IssueReporting` を再エクスポートし、1.26.2 では TCA が推移依存の同モジュールを参照する。Swift 6.2.3 では両版とも overlay の `Package@swift-6.0.swift` が `IssueReporting` を提供する。4 構成の選択 manifest、strict グラフと pin、陽性対照での捕捉を §5.2 に記録する。Swift 6.2.3 は CI 対象外の互換性対照とする。 [DESIGN §2.2.1 と D2.5](../DESIGN.md#221-tca-1260-と-1262-のローカル比較x35)
+2. 2026-12-06 の決定に従い、`Package.swift` は基点 `30dd560`（旧 `bd53cd2`）の内容を使う。T14 は `import ComposableArchitecture` から、TCA が再エクスポートする `Dependencies` 経由で `IssueReporting` の `withIssueReporters`、`IssueReporter`、`IssueSeverity` を使う。Swift 6.4.2 の TCA 1.26.0 では overlay の `_IssueReporting` が推移依存の `IssueReporting` を再エクスポートし、1.26.2 では TCA が推移依存の同モジュールを参照する。Swift 6.2.3 では両版とも overlay の `Package@swift-6.0.swift` が `IssueReporting` を提供する。4 構成の選択 manifest、strict グラフと pin、陽性対照での捕捉を §5.2 に記録する。Swift 6.2.3 は CI 対象外の互換性対照とする。 [DESIGN §2.2.1 と D2.5](../DESIGN.md#221-tca-1260-と-1262-のローカル比較x35)
 3. T14 結果を §5.2 に先に記録する。正常利用で issue が出たら原因と解消手順を確定し、再検査してから T08 に進む。意図した負例でだけ再現する既知の issue は対象版・メッセージ・操作・理由を記録し、T08 の該当箇所だけを `withKnownIssue` で囲う。探索中の仕様違反は Core の結果として扱う。通常の Store、ホストの executor 設定、既定の並列実行を使う。 [Phase 0 の issue 収集と TestStore の挙動](../../phase0/tca.md#23-6-つの調査項目実行時の実測)
 
 ### 3.2 T11 の移行試作
@@ -240,12 +240,12 @@ X49 のコマンド、ログ、版別の全 pin は `/private/tmp/claude-501/s/7
 | 1c | 1b 所有ファイルの追従 | 公開の `snapshot() throws` に合わせ、1b 担当の `StoreEffectTests.swift` を 9 行だけ追従させた。`snapshot()` の呼び出し 7 か所と、同ファイル内の `private` な `ExplorationSystem.snapshot()` が `StoreSystem.snapshot()` に委譲する 1 か所に `try` を付けた。閉ゲートの対照で閉鎖後の `send` の期待値を `.tornDown` から `.deliveryClosed` に改めた（下行の申し送りどおり）。X61 は §2 の所有範囲外として停止し、オーケストレーターの判断で 1c に含めた。 |
 | 1c | X56 レビューからの申し送り | `tcaBoundaryPending` は 1c ではアダプター独自の保留通知のまま。Core が即時終端に使うのは `observationBudgetExceeded` と `observerCancelled` で、名前付きコードの追加は Phase 3 の受け入れと合わせる。配送閉鎖後の `send` は `.deliveryClosed`、Store 解放後の `snapshot()` は `.tornDown`。`register()` は新規 ID の追加前に既存の観測期限を判定する。注入時計の `sleep` は `now` と同じ単調時計の絶対期限を受け取り、期限到達または取消まで待機する。テストで観測エラーを注入する場合は、連続した即時エラーが Core の密な再試行につながる点に留意する。 |
 | 1a・1b | CI と API 差分（1a の結果） | Swift 6.4.2 の有効 2 セルで X49 は各 298 件検出。既存 CI の Core グラフ検査 1 件を除いた実行集計は各 297 件（既知 issue 6 件、計測用 skip 5 件を含む）。独立コピーで保存 lockfile から再ビルド・再検出し、全 pin と 298 件の一覧が一致。X51 では応答の陽性対照を加え、各 299 件検出、同じ除外で実行集計は各 298 件（同じ既知 issue・skip）。無効側は 295 件検出・実行集計（既知 issue 6 件、計測用 skip 5 件を含む）、ビルド警告 0、依存／trait と TCA テスト検出は 0。Core・Testing とも公開 API 差分 0。Linux ダミーは macOS でシェルステップを抽出実行。 |
-| 1b | X53 の行列と API 差分 | Swift 6.4.2 の有効 2 セルは各 312 件検出、Core グラフ検査 1 件を除く 311 件の実行集計で合格（既知 issue 6 件、計測用 skip 5 件を含む）。保存 pin での別コピーの検出一覧と lockfile が一致。通常ビルド・テストのコンパイル警告 0。両版で iOS Simulator 向け製品ビルド成功。無効側は 295 件、TCA 検出 0、依存・trait は空、ビルド警告 0。基点 `809ac26` に対する Core・Testing の公開 API 差分 0、有効両版の `StateCheckTCA` 公開シンボル 0。Linux ダミーのシェル手順は macOS で合格。 |
+| 1b | X53 の行列と API 差分 | Swift 6.4.2 の有効 2 セルは各 312 件検出、Core グラフ検査 1 件を除く 311 件の実行集計で合格（既知 issue 6 件、計測用 skip 5 件を含む）。保存 pin での別コピーの検出一覧と lockfile が一致。通常ビルド・テストのコンパイル警告 0。両版で iOS Simulator 向け製品ビルド成功。無効側は 295 件、TCA 検出 0、依存・trait は空、ビルド警告 0。基点 `443be1f`（旧 `809ac26`）に対する Core・Testing の公開 API 差分 0、有効両版の `StateCheckTCA` 公開シンボル 0。Linux ダミーのシェル手順は macOS で合格。 |
 | 1b | X56 のレビュー対応と行列 | Swift 6.4.2 の有効 2 セルは各 314 件検出、Core グラフ検査 1 件を除く実行集計 313 件で合格。T04–T07 は各 15 テスト。無効側は 295 件検出・実行集計、TCA 検出 0。各セルのコンパイル警告 0。期限到達と本体の終了が重なる対照で、終了前の ID を含む予算切れ理由を保持した。対応の詳細は [実装レビュー](PR-TCA1b-impl-review.md#codex-の対応)。 |
 
 **X61 の公開 API。** `StoreSystem` の初期化子と `TestSystem` の5要件、`StoreSystemError`、`NonExternalActionError.description`、`StoreEffect` の4つの生成入口と `asEffect()`、`Send.callAsFunction(_:)`、`UnobservedReason` の4ケース、`StoreDependencyScope` のラッパー・ゲート検査・3つの宣言、`StoreDependencyError.trialClosed` を公開対象とした。§4.1 の案に `.deliveryClosed` を足し、公開初期化子は時計注入用の内部初期化子へ委譲する。§4 冒頭の候補 `EffectTracker` は、試行の公開観測が `StoreSystem` の要件で完結するため内部に置く。送信口と scope の生成、追跡器の状態と時計も内部に置く。T11 追補の `.merge` と ID 取消は `.unobserved` に分類し、製品用の生成タイミングを保つ。合成分岐の移行差分は PR-TCA3 へ引き継ぐ。
 
-**X61 の受け入れ証跡。** Swift 6.4.2、TCA 1.26.0・1.26.2 の両方で、一時コピーに既存 `StoreEffectTests` の API 追従（`snapshot()` の `try` と `.deliveryClosed`）を適用し、各版 322 件検出・321 件実行で合格した。検出した TCA のテスト関数は 27 本。うち T08 は 8 関数で、3 関数を各 2 ケースで実行するため計 11 ケース。各版の起動前／起動後の取消で、本体起動／終了、ラッパー入口／依存実体、配送許可／到着はそれぞれ 1／1、1／0、0／0。進行中だった依存では await 復帰後の書き込みと閉鎖後の戻り値を遮断した。取消済みの探索からの期限前終了と期限到達、未申告、ゲート外の最初の理由、違反維持と縮小候補 0、試行ごとの新規 Store と scope を検査した。§4.4 の観測だけを取り消す対照は、1b の T06 `t06ObserverCancellationIsOnlyAnObservationHint` で `observerCancelled` を確認した。誤って全経路を宣言した場合の包み忘れは検出できない。有効両版の公開シンボルは 45 件で一致。無効側は 295 件で TCA 検出 0、Core・Testing の公開 API は基点 `dc4a568` から差分 0。詳細は X61 の報告に記録した。
+**X61 の受け入れ証跡。** Swift 6.4.2、TCA 1.26.0・1.26.2 の両方で、一時コピーに既存 `StoreEffectTests` の API 追従（`snapshot()` の `try` と `.deliveryClosed`）を適用し、各版 322 件検出・321 件実行で合格した。検出した TCA のテスト関数は 27 本。うち T08 は 8 関数で、3 関数を各 2 ケースで実行するため計 11 ケース。各版の起動前／起動後の取消で、本体起動／終了、ラッパー入口／依存実体、配送許可／到着はそれぞれ 1／1、1／0、0／0。進行中だった依存では await 復帰後の書き込みと閉鎖後の戻り値を遮断した。取消済みの探索からの期限前終了と期限到達、未申告、ゲート外の最初の理由、違反維持と縮小候補 0、試行ごとの新規 Store と scope を検査した。§4.4 の観測だけを取り消す対照は、1b の T06 `t06ObserverCancellationIsOnlyAnObservationHint` で `observerCancelled` を確認した。誤って全経路を宣言した場合の包み忘れは検出できない。有効両版の公開シンボルは 45 件で一致。無効側は 295 件で TCA 検出 0、Core・Testing の公開 API は基点 `7cf97bb`（旧 `dc4a568`）から差分 0。詳細は X61 の報告に記録した。
 
 **追従適用後の作業ツリー検証（2026-12-07）。** オーケストレーターが `StoreEffectTests.swift` の追従 9 行を 1c として適用し、作業ツリーの複製で検証した。`bash x61/verify.sh 1.26.0` と `bash x61/verify.sh 1.26.2` は両方とも終了コード 0。各版 322 件検出・321 件実行で合格し、コンパイル警告 0 件、`Suite StoreSmokeTests passed` を確認した。`bash x61/verify.sh off` も終了コード 0 で、295 件合格、コンパイル警告 0 件だった。
 
@@ -274,7 +274,7 @@ T14 positive control (1 issue): An "Effect.run" returned from "StateCheckTCATest
 | 1.26.0 `e2fa1df6cd9eec6fa6314aa20513e47da576f24e` | TCA `Package.swift` (6.1) → overlay 1.13.1 の `Package.swift` (6.4)。product `IssueReporting` → `_IssueReporting` → `swift-issue-reporting` 2.1.2 の `IssueReporting`。 | TCA `Package.swift` (6.1) → overlay 1.13.1 の `Package@swift-6.0.swift` → overlay の `IssueReporting`。 |
 | 1.26.2 `377da4061db10d26337a71bb279c506bb951f50f` | TCA `Package.swift` (6.4) → `swift-issue-reporting` 2.1.2 の `IssueReporting`。 | TCA `Package@swift-6.1.swift` → overlay 1.13.1 の `Package@swift-6.0.swift` → overlay の `IssueReporting`。 |
 
-両タグは `Dependencies` を、解決された `swift-dependencies` 1.17.2 の `Dependencies/Internal/Exports.swift` は `IssueReporting` を再エクスポートする。後者の選択 manifest は 6.4.2 では `Package.swift` (6.4)、6.2.3 では `Package@swift-6.0.swift`。ルートの直接依存は TCA 1 件。推移 pin の revision は `swift-issue-reporting` が `b23bb4493c439d3e05152bc167014235ba3d47fc`、overlay が `d9308ad679143c26a30dec52daefe82f54af2b82`。6.2.3 の全体 `test --filter StoreRuntimeIssueTests` と T14 を除く `test --skip …` は `TaskIdentity.swift:4:11` の `SendingRisksDataRace` で各版とも終了 1。基点 `bd53cd2` の同ターゲットで同じ診断を再現。元 manifest の strict `build --target StateCheckTCATests` と対象を絞った一時コピーの strict `test --filter StoreRuntimeIssueTests` は両版で終了 0、lockfile は元のコピーとバイト一致。
+両タグは `Dependencies` を、解決された `swift-dependencies` 1.17.2 の `Dependencies/Internal/Exports.swift` は `IssueReporting` を再エクスポートする。後者の選択 manifest は 6.4.2 では `Package.swift` (6.4)、6.2.3 では `Package@swift-6.0.swift`。ルートの直接依存は TCA 1 件。推移 pin の revision は `swift-issue-reporting` が `b23bb4493c439d3e05152bc167014235ba3d47fc`、overlay が `d9308ad679143c26a30dec52daefe82f54af2b82`。6.2.3 の全体 `test --filter StoreRuntimeIssueTests` と T14 を除く `test --skip …` は `TaskIdentity.swift:4:11` の `SendingRisksDataRace` で各版とも終了 1。基点 `30dd560`（旧 `bd53cd2`）の同ターゲットで同じ診断を再現。元 manifest の strict `build --target StateCheckTCATests` と対象を絞った一時コピーの strict `test --filter StoreRuntimeIssueTests` は両版で終了 0、lockfile は元のコピーとバイト一致。
 
 `TaskIdentity.swift` を `-typecheck` すると Swift 6.4.2 は SDK 26.2／27.2 とも成功した。SIL 生成を行う `-emit-sil` では SDK 26.2 で両コンパイラが `SendingRisksDataRace` を出し、6.4.2＋SDK 27.2 は成功した。SDK 27.2 の async 版 `withUnsafeCurrentTask` には呼び出し元の隔離を引き継ぐ `nonisolated(nonsending)` が付く。
 Swift 6.2.3＋SDK 27.2 は標準ライブラリの interface を読み込めず、逆方向の組み合わせでの切り分けは未確定。影響は製品外の `StateCheckSimulationProbe` に限る。
@@ -317,7 +317,7 @@ Swift 6.2.3＋SDK 27.2 は標準ライブラリの interface を読み込めず�
 set -euo pipefail
 ROOT="$PWD"
 CHECK="$(mktemp -d "${TMPDIR:-/tmp}/statecheck-tca1.XXXXXX")"
-BASE=bd53cd2
+BASE=30dd560  # 旧 bd53cd2
 SWIFT=(swift)
 if [[ $(uname -s) == Darwin ]]; then
   SWIFT=(xcrun swift)

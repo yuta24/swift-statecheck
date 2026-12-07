@@ -2,7 +2,7 @@
 
 - レビュア　Pi / GLM（2026-12-07）。オーケストレーターからの依頼で静的レビューのみを実施（ビルド・テストは実行していない）。
 - 対象　[PR-TCA2.md](PR-TCA2.md)（Codex X65、未コミットの新規カード）＋ [X65 報告](../../../.build/agent-reports/X65-report.md)。
-- 基点　`main` の `9eb3ee4`（PR-TCA1c）。照合対象は DESIGN（U2・U2.6、T03/T09/T10/T12）、PR-TCA1（§1・§5.2 の申し送り）、実装済みの `Sources/StateCheckTCA`・`Sources/StateCheckCore`・`Tests/StateCheckCoreTests/SendCancellationTests.swift`・既存 TCA テスト、`.github/workflows/{ci,stability}.yml`。
+- 基点　`main` の `e938faf`（旧 `9eb3ee4`）（PR-TCA1c）。照合対象は DESIGN（U2・U2.6、T03/T09/T10/T12）、PR-TCA1（§1・§5.2 の申し送り）、実装済みの `Sources/StateCheckTCA`・`Sources/StateCheckCore`・`Tests/StateCheckCoreTests/SendCancellationTests.swift`・既存 TCA テスト、`.github/workflows/{ci,stability}.yml`。
 - 方法　カードの各検査値を実装コードと突き合わせた。seed 依存の値は、Core の `SplitMix64`（`Sources/StateCheckCore/Choices/SplitMix64.swift`）と `explore` の master seed 導出（`Sources/StateCheckCore/Exploration/Exploration.swift:104,127`）、`ChoiceSource` の draw 順（`Sources/StateCheckCore/Choices/ChoiceSource.swift`）、`ActionGenerator.generate` の ticket 計算（`Sources/StateCheckCore/Generation/ActionGenerator.swift:104–119`）を独立に再計算して検証した（`PR5bGeneratorTests.swift:71–72` の `ChoiceSource(seed: master.next(), …)` が導出の根拠）。行番号は `nl -ba docs/phase2/cards/PR-TCA2.md` のもの。
 
 ## 総評
@@ -62,7 +62,7 @@
 
 ### 重大 1 — Core の公開 API による実測
 
-基点は `main` の `9eb3ee4`。一時パッケージはリポジトリを path 依存とし、path 依存の `traits: []` で TCA を無効にして `StateCheckCore` を import した。§3.1 と同じ固定順・有効条件・payload・仕様を、値型 State を持つ Plain Swift の `SynchronousTestSystem` で実行した。T03 は正常版の探索で外部列・状態・coverage を採り、縮小を無効にしたバグ版の公開反例から元の選択値と手境界を採った。各 seed で両版の外部列、steps、種類別の有効／生成数が一致することをプローブで検査した。正常版は応答後に dead end まで進み、バグ版は応答直後の仕様違反で止まる。T10 は `maxSteps: 2` で縮小あり。以下の `observed` は各境界の `requested/received`。
+基点は `main` の `e938faf`（旧 `9eb3ee4`）。一時パッケージはリポジトリを path 依存とし、path 依存の `traits: []` で TCA を無効にして `StateCheckCore` を import した。§3.1 と同じ固定順・有効条件・payload・仕様を、値型 State を持つ Plain Swift の `SynchronousTestSystem` で実行した。T03 は正常版の探索で外部列・状態・coverage を採り、縮小を無効にしたバグ版の公開反例から元の選択値と手境界を採った。各 seed で両版の外部列、steps、種類別の有効／生成数が一致することをプローブで検査した。正常版は応答後に dead end まで進み、バグ版は応答直後の仕様違反で止まる。T10 は `maxSteps: 2` で縮小あり。以下の `observed` は各境界の `requested/received`。
 
 X61 の 1.26.0 セルから依存キャッシュの `repositories` と `prebuilts` を `cp -cR` で複製した。Xcode 27.2、Apple Swift 6.4.2。最終の実行は終了コード 0 で、依存の取得通信は発生しなかった。
 

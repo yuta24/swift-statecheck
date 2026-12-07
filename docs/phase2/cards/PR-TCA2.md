@@ -1,7 +1,7 @@
 # PR-TCA2 — 外部入力と Core 統合の受け入れ
 
 - 作成　Codex（Task X65、2026-12-07）
-- 基点　`main` の `9eb3ee4`（PR-TCA1c）。CI 6 ジョブ成功を前提とする。
+- 基点　`main` の `e938faf`（旧 `9eb3ee4`）（PR-TCA1c）。CI 6 ジョブ成功を前提とする。
 - 根拠　[Phase 2 DESIGN §3・§5–7](../DESIGN.md#3-公開-api-案)・[PR-TCA1 §1・§5.2](PR-TCA1.md#1-目的と範囲)・[Phase 1 U2 レビュー](../../phase1/U2-review.md)
 
 ## 1. 目的と範囲
@@ -142,7 +142,7 @@ TCA 1.26.0・1.26.2 の各セルで、実 Store と `ReducerSystem` の外部列
 - T10 の正常版は両アダプターとも seed 2 の外部 2 手を通過し反例なし。バグ版の元の到達は `[.note, .submit(2), .receipt(3)]`、依存 `[2]`、観測は `nil/nil → nil/nil → 2/3`。`receipt.matches-request`（`.invariant`）で違反し、元の 2 手 `[0, 1, 1]`・`[1, 3]` から `[1, 0]`・`[2]` の 1 手 `[.submit(1)]` に縮小した。元と縮小後のメタデータも一致。縮小候補は `.receipt(2)` が一度到達、依存 `[1]`、最終 1/2。採用 1 件、`.fixpoint`、観測予算切れと時間依存棄却は各 0、Store の終了報告は `.isolated`。
 - 保存した `statecheck.trace` v1 の action step は `submit` 1 件（復元 `.submit(1)`）。期待値は `.violation`／`receipt.matches-request`／1 手。両アダプターのバグ版と正常版とも入力／送信／観測は 1/1/1、外部列は `[.submit(1)]`、依存 `[1]`。バグ版は `.receipt(2)`／最終 1/2／`.violation`／`.reproduced`。正常版は `.receipt(1)`／最終 1/1／`.passed`／`.completed`／`.notReproduced(.differentStatus)`。
 
-検証基点 `34b05b8`、macOS 27.2.1 arm64（26B131）、Xcode 27.2（27B52）、macOS SDK 27.2、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。§6.1・§6.2 を X61 の lockfile と依存キャッシュの複製で実行した。`symbolgraph-extract` は `--show-bin-path` の `build/out/Products/Debug` を `-I` に指定。`StateCheckTCA.swiftmodule` と `ComposableArchitecture.swiftmodule` は両版とも同じディレクトリにあった。
+検証基点 `d3ca02d`（旧 `34b05b8`）、macOS 27.2.1 arm64（26B131）、Xcode 27.2（27B52）、macOS SDK 27.2、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。§6.1・§6.2 を X61 の lockfile と依存キャッシュの複製で実行した。`symbolgraph-extract` は `--show-bin-path` の `build/out/Products/Debug` を `-I` に指定。`StateCheckTCA.swiftmodule` と `ComposableArchitecture.swiftmodule` は両版とも同じディレクトリにあった。
 
 | セル | TCA pin / revision | 検出 / テスト集計 / 引数展開後の実行 | 結果 |
 | --- | --- | --- | --- |
@@ -160,7 +160,7 @@ TCA 1.26.0・1.26.2 の各セルで、実 Store と `ReducerSystem` の外部列
 
 #### 2b の実測（X73・X74）
 
-基点 `6ef87ac`。macOS 27.2.1 arm64（26B131）、Xcode 27.2（27B52）、macOS SDK 27.2、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。X61 の同版 lockfile と依存キャッシュを版別に複製した。2a の逐次専用 fixture から独立し、T12 は試行ごとの Store・scope・時計・ゲート・記録を使う。
+基点 `836d6ea`（旧 `6ef87ac`）。macOS 27.2.1 arm64（26B131）、Xcode 27.2（27B52）、macOS SDK 27.2、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。X61 の同版 lockfile と依存キャッシュを版別に複製した。2a の逐次専用 fixture から独立し、T12 は試行ごとの Store・scope・時計・ゲート・記録を使う。
 
 - **T09。** 両版の探索・具体再生で実 reducer 到達 2、依存呼び出し 1、送信 catch の count と StoreTask 数は各 2、素の `CancellationError` と取消フラグ真。仕様は `[0, 1]` を評価し、`incomplete(cancelled)`、`TrialEnd(.cancelled, .send(stepIndex: 1), 1)`、tearDown 1 回、`.isolated`。探索は factory／runsExecuted 各 1、coverage／生成各 2、反例・縮小なし、時間依存なし。再生は入力／送信／観測 3/2/1、記録した外部 Action 2 件、最後の count 1、停止 `.cancelled`。無取消の両対照は送信・観測 3 手、仕様の値 `[0, 1, 2, 3]`、`.passed`、隔離成功。C1 は factory・送信・終了処理が各 0。作成済み Store への直接送信では同じ型・フラグ、reducer／count／StoreTask 各 0、手動 tearDown 1 回。ラップエラーの両対照は `.systemError`／`.send`／index 1／`WrappedSendCancellation` を得た。観測中の取消では送信 1・観測 0、初期値だけ、`TrialEnd(.cancelled, .awaitBoundary(stepCount: 1), 0)`、配送許可・到達 0、本体終了 1、隔離成功。観測予算切れは出ず、対照の通常解放は配送・到達各 1 と応答後の観測を得た。
 - **T12。** 両本体の開始と観測タイマー開始が重なり、各 pending ID は `[1]`、観測は初期値のみ。A の完了または取消後も B は保留で、配送・終了・tearDown 各 0、依存コピーは 22 を返した。完了時の入力／送信／観測は各 1。依存・応答は A が 11、B が 22、配送許可／到達／本体終了は各 1、`TrialEnd(.completed, nil, 1)`。A の取消では入力／送信／観測 1/1/0、`incomplete(cancelled)`、取消要求 ID `[1]`、`TrialEnd(.cancelled, .awaitBoundary(stepCount: 1), 0)`。取消から復帰した本体が `trialClosed` を 1 回記録して配送前に戻り、配送許可・到達は各 0、本体終了は 1。各試行で tearDown 1 回・`.isolated`、依存コピーは当該試行が終わると `trialClosed`。
@@ -171,9 +171,9 @@ TCA 1.26.0・1.26.2 の各セルで、実 Store と `ReducerSystem` の外部列
 | 1.26.0 | 15 pins、`e2fa1df6cd9eec6fa6314aa20513e47da576f24e` | 331 / 330 / 604 | 全テスト合格、警告 0、反復 10/10（207.44 秒） | 70.80 秒、exit 1。既存テストのアサーション失敗 14 件、競合診断 0。T09・T12 は通過。 |
 | 1.26.2 | 14 pins、`377da4061db10d26337a71bb279c506bb951f50f` | 331 / 330 / 604 | 全テスト合格、警告 0、反復 10/10（203.97 秒） | 67.17 秒、exit 1。既存テストのアサーション失敗 16 件、競合診断 0。T09・T12 は通過。 |
 
-有効セルの Core 依存グラフ検査 1 件を除外し、無効／有効の実行関数は 290／325。各セルで既知 issue 6、skip 5。有効の TCA は 36 関数／57 ケース、2b は 5 関数／11 ケース。既存 `SendCancellationTests` の別実行は両版で 5 関数／7 ケースが通過。T14 陽性対照は意図した診断 1 件、通常 Store の予期しない runtime issue は 0。API 結果は `6ef87ac` との差分 0。Core 663 シンボル／986 関係、Testing 7／8（Core 拡張 2／2）、StateCheckTCA は両版各 45／67 で版間差も 0。ルートの `Package.resolved` は前後とも存在しなかった。
+有効セルの Core 依存グラフ検査 1 件を除外し、無効／有効の実行関数は 290／325。各セルで既知 issue 6、skip 5。有効の TCA は 36 関数／57 ケース、2b は 5 関数／11 ケース。既存 `SendCancellationTests` の別実行は両版で 5 関数／7 ケースが通過。T14 陽性対照は意図した診断 1 件、通常 Store の予期しない runtime issue は 0。API 結果は `836d6ea`（旧 `6ef87ac`）との差分 0。Core 663 シンボル／986 関係、Testing 7／8（Core 拡張 2／2）、StateCheckTCA は両版各 45／67 で版間差も 0。ルートの `Package.resolved` は前後とも存在しなかった。
 
-X73 は並列 TSan で既存 T03・T10 が壁時計の観測予算（2 秒）を超え、§5.1 の停止条件として作業を止めた。両版で T08、1.26.2 では T07 も失敗した。基点 `6ef87ac` のテストに差し替えて同じ構成を再ビルドすると、1.26.0 は T03 で 8 件、1.26.2 は T03・T10 で 11 件のアサーション失敗が観測予算切れに伴って再現した。1.26.2 で T03 だけを選んだ TSan 実行は 2 ケースとも通過した。基点の再現も含め、並列 TSan の競合診断は 0 件だった。
+X73 は並列 TSan で既存 T03・T10 が壁時計の観測予算（2 秒）を超え、§5.1 の停止条件として作業を止めた。両版で T08、1.26.2 では T07 も失敗した。基点 `836d6ea`（旧 `6ef87ac`）のテストに差し替えて同じ構成を再ビルドすると、1.26.0 は T03 で 8 件、1.26.2 は T03・T10 で 11 件のアサーション失敗が観測予算切れに伴って再現した。1.26.2 で T03 だけを選んだ TSan 実行は 2 ケースとも通過した。基点の再現も含め、並列 TSan の競合診断は 0 件だった。
 
 ユーザーの判断に従い、オーケストレーターが 2026-12-07 に `x73/verify-serial.sh` で TSan の TCA suite を版ごとに 1 回再試行した。テストの検査は維持し、TSan のテストコマンドに `--no-parallel` を指定した。生ログは各版の `x73/<版>/tsan-serial.log`。
 
@@ -198,7 +198,7 @@ X73 時点の Swift と workflow は計 727 行。対照の個別検査、失敗
 set -euo pipefail
 ROOT="$PWD"
 CHECK="$(mktemp -d "${TMPDIR:-/tmp}/statecheck-tca2.XXXXXX")"
-BASE=9eb3ee4
+BASE=e938faf  # 旧 9eb3ee4
 X65_PART="${X65_PART:-2b}"  # 2a の実装受け入れでは 2a
 SUITES=(StoreSmokeTests StoreInputTests StoreCoreIntegrationTests)
 if [[ "$X65_PART" == 2b ]]; then

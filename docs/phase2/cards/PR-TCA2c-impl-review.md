@@ -1,6 +1,6 @@
 # PR-TCA2c 実装レビュー（Task G95）
 
-レビュー対象: 未コミットの作業ツリー（基点 `1481a72`）。Codex X93 の実装。報告は `.build/agent-reports/X93-report.md`。経緯は [TCA-adapter-deep-review.md](TCA-adapter-deep-review.md)（C77、冒頭追記あり）・[同 reproduction](TCA-adapter-deep-review-reproduction.md)（C90）・[同 verification](TCA-adapter-deep-review-verification.md)（G91）。
+レビュー対象: 未コミットの作業ツリー（基点 `a304367`（旧 `1481a72`））。Codex X93 の実装。報告は `.build/agent-reports/X93-report.md`。経緯は [TCA-adapter-deep-review.md](TCA-adapter-deep-review.md)（C77、冒頭追記あり）・[同 reproduction](TCA-adapter-deep-review-reproduction.md)（C90）・[同 verification](TCA-adapter-deep-review-verification.md)（G91）。
 
 対象ファイル: `Sources/StateCheckTCA/{EffectTracker,StoreSystem}.swift`、`Tests/StateCheckTCATests/{StoreIsolationTests,StoreTrialProbe}.swift`、`docs/phase2/DESIGN.md`（§3.3・§8）、`TCA-adapter-deep-review.md` の冒頭追記。
 

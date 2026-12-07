@@ -1,7 +1,7 @@
 # PR-TCA3 カード レビュー（D81）
 
 - 対象　`docs/phase2/cards/PR-TCA3.md`（未コミット、C79 の下書き、323 行）
-- 基点　`main` の `6ef87ac`
+- 基点　`main` の `836d6ea`（旧 `6ef87ac`）
 - 方法　静的レビューのみ。ビルド・テスト・ネットワーク・Xcode 操作は実行していない。カードの主張を DESIGN、PR-TCA0/1/2、`README.md`、`Package.swift`、`Tests/AcceptanceTests/ExampleTests.swift`、`.github/workflows/ci.yml`、`Sources/`（公開 API と行番号）、`Spikes/Phase2T11Migration/`、`docs/phase0/package-traits.md`、`docs/phase1/phase1-audit.md` と突き合わせた。行番号はすべて `nl -ba` の値。
 - 制約　`docs/phase2/cards/TCA-adapter-deep-review.md` と `docs/phase2/observation-budget-investigation.md` は別作業中なので読んでいない。
 
@@ -109,11 +109,11 @@ J2（`Examples/` のパスと導入方式）、J4（CI への追加範囲）、J
 | 軽微 9 | 対応 | J2 は `Examples/TCAAdoption/` とテストターゲットだけへの導入、J4 は T17 と両版の strict CI、J5 はタグが空の間の `branch: "main"` 維持、J7 は内部応答による結果の追記を確定し、§6.4 の記録項目に移した。J1・J3・J6 と M5 は §6.3 に残した。 |
 | 軽微 10 | 対応 | 3a の実装前に一時コピーで最初の全体 resolve の版を記録し、確定した J4 と T17 の範囲を含めて再見積もりしてから分割を判断する。行数と所要時間は暫定。 |
 
-カードの基点を、ローカルの `main` で確認した PR-TCA2b の `2e7c69a` に更新した。CI の成功は着手条件として維持し、結果は要確認とした。照合は文書と保存済みの検証成果物を対象とした。
+カードの基点を、ローカルの `main` で確認した PR-TCA2b の `ff47666`（旧 `2e7c69a`）に更新した。CI の成功は着手条件として維持し、結果は要確認とした。照合は文書と保存済みの検証成果物を対象とした。
 
 ## D86 再確認
 
-- 対象　`docs/phase2/cards/PR-TCA3.md`（342 行、`2e7c69a` 上の未コミット、基点も `2e7c69a` に更新済み）と本レビューの「Codex の対応」表
+- 対象　`docs/phase2/cards/PR-TCA3.md`（342 行、`ff47666`（旧 `2e7c69a`）上の未コミット、基点も `ff47666`（旧 `2e7c69a`）に更新済み）と本レビューの「Codex の対応」表
 - 方法　静的のみ。カードを `nl -ba` の行番号で再確認し、`Tests/AcceptanceTests/ExampleTests.swift`、`README.md` のスニペットマーカー、`PR-TCA2.md:149–151`、`Spikes/Phase2T11Migration/` の追跡 lockfile、`EffectTracker.swift:204–208`、`TrialRunner.swift:381`、`ci.yml`・`stability.yml` の一次コピー箇所、`git tag --list`（空）と突き合わせた。ビルド・テスト・ネットワーク・Xcode 操作は実行していない。
 
 ### 指摘ごとの判定
@@ -180,7 +180,7 @@ J1・J3・J6・M5 の判断は §6.3 のまま保留とした。今回は文書�
 
 ## D89 再確認
 
-- 対象　`docs/phase2/cards/PR-TCA3.md`（348 行、`2e7c69a` 上の未コミット）と本レビューの「Codex の対応（D86）」
+- 対象　`docs/phase2/cards/PR-TCA3.md`（348 行、`ff47666`（旧 `2e7c69a`）上の未コミット）と本レビューの「Codex の対応（D86）」
 - 方法　静的のみ。D86 の新規 1〜6 を `nl -ba` の行番号で再確認し、`.github/workflows/stability.yml`（:75–173、:187–203）、`.github/workflows/ci.yml`（:32–38、:122–128、:180–185）、`Tests/AcceptanceTests/ExampleTests.swift`（:54–98）、`README.md` のマーカー対（:64–121 など）、`Spikes/Phase2T11Migration/` の追跡 lockfile と突き合わせた。ビルド・テスト・ネットワーク・Xcode 操作は実行していない。
 
 ### 指摘ごとの判定
@@ -199,7 +199,7 @@ J1・J3・J6・M5 の判断は §6.3 のまま保留とした。今回は文書�
 - 新規 1 の追加で、`stability.yml` の `tca_*` のコピーは `tca-repeat` と `tca-thread-sanitizer` が共有する（同:101–173、:187–203）。後者は T17 を実行しないため、`Examples/` を余分に複製するだけで矛盾はない。
 - カード:42 は `tca-repeat` の現行コピー対象を列挙した後に「必要な 2 パス」を加えると書いており、カード:35・:200 の追加と整合する。`ci.yml` の `macos`・`linux-integration`・`macos-tca` のコピー箇所（:32–38、:122–128、:180–185）と `stability.yml:132–135` の 4 箇所で、T17 が読む `README.md`・`Tests`・`Examples`・`docs/phase2/MIGRATION.md` がそろう。
 - ユーザー判断 J1・J3・J6・M5 はカード:188–191 に選択肢・影響・推奨付きで残り、決定を先取りしていない。J4（カード:200）は CI のコピー範囲の実装判断で、ユーザー判断の先取りではない。J2・J5・J7 の「確定」も D86 の整理のままで、新しい矛盾はない。
-- 基点 `2e7c69a` の CI 成功（カード:4）は静的作業のため未確認。実装着手時に確認する。
+- 基点 `ff47666`（旧 `2e7c69a`）の CI 成功（カード:4）は静的作業のため未確認。実装着手時に確認する。
 
 ### 総評
 

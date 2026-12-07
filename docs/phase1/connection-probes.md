@@ -6,7 +6,7 @@ DESIGN.md §9.2 の PR-P2・PR-P3 の結果。§11.1・§11.2 の受け入れ条
 
 ### 環境と実行したコマンド
 
-macOS 27.2.1（26B131、arm64）、Xcode 27.2（27B52）、`xcrun swift --version` は Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。作業ツリーの基点は `63ca61a`。
+macOS 27.2.1（26B131、arm64）、Xcode 27.2（27B52）、`xcrun swift --version` は Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。作業ツリーの基点は `b7047f3`（旧 `63ca61a`）。
 
 既定設定での `resolve` はユーザーキャッシュへの書き込み不可の警告 3 件と `sandbox_apply: Operation not permitted` で終了コード 1。以降は監査の設定を使い、下表の各コマンド末尾に `"${flags[@]}"` を付けて実行した。初回の設定でも同じ `--scratch-path` を指定した。[監査の検証結果](phase1-audit.md#検証の結果)
 
@@ -99,7 +99,7 @@ case .startUntrackedWork:
 
 ### 環境と実行したコマンド
 
-基点は `main` の `63ca61a7418ef8cc0f5efe08278256fa3df269d51376ad9dd643a03723f3099a`。`sw_vers`、`xcodebuild -version`、`xcrun swift --version`、`xcrun --sdk macosx --show-sdk-version`、`xcrun --sdk macosx --show-sdk-path` はすべて終了 0。ホストは arm64 の macOS 27.2.1（26B131）、Xcode 27.2（27B52）、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）、SDK は `MacOSX27.2.sdk`。Core・プローブ・プローブテストの Swift コンパイラ引数は `-target arm64-apple-macos14.0`、`-swift-version 6`。型検査とグラフ抽出では同じ配置先を `arm64-apple-macosx14.0` と指定した。
+基点は `main` の `b7047f301527f1f333633a05b0740e59690476d3`（旧 `63ca61a7418ef8cc0f5efe08278256fa3df269d51376ad9dd643a03723f3099a`）。`sw_vers`、`xcodebuild -version`、`xcrun swift --version`、`xcrun --sdk macosx --show-sdk-version`、`xcrun --sdk macosx --show-sdk-path` はすべて終了 0。ホストは arm64 の macOS 27.2.1（26B131）、Xcode 27.2（27B52）、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）、SDK は `MacOSX27.2.sdk`。Core・プローブ・プローブテストの Swift コンパイラ引数は `-target arm64-apple-macos14.0`、`-swift-version 6`。型検査とグラフ抽出では同じ配置先を `arm64-apple-macosx14.0` と指定した。
 
 最初の `xcrun swift build --build-tests` は終了 1。既定の SwiftPM の設定・セキュリティ・キャッシュに環境警告が 3 件出て、Clang のモジュールキャッシュの書き込みを拒否された。以下は監査と同じ一時キャッシュ設定での再実行。ログと実引数は `/private/tmp/statecheck-p3.WvLWqh` の `commands.log` と個別ログに保存した。
 

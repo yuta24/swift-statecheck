@@ -1,6 +1,6 @@
 # C90 — TCA アダプター精査（C77）の中程度 2 件の再現
 
-対象は HEAD `2e7c69a`。作業中に main は `1481a72` に進んだが、これはカードと調査文書だけのコミットで、`Sources/` と `docs/phase2/DESIGN.md` は変わっていない。C77 が読んだ `6ef87ac` とも、`Sources/` と DESIGN に差分はない。TCA は 1.26.2（`package/Package.resolved` の pin。依存はキャッシュから解決し、ネットワークは使っていない）。テストは `/private/tmp/claude-501/s/737580278225/scratchpad/x83/package/` のコピーにだけ置いた。リポジトリは変更していない（`git status` は実行前と同じ。直下に `Package.resolved` はない）。
+対象は HEAD `ff47666`（旧 `2e7c69a`）。作業中に main は `a304367`（旧 `1481a72`）に進んだが、これはカードと調査文書だけのコミットで、`Sources/` と `docs/phase2/DESIGN.md` は変わっていない。C77 が読んだ `836d6ea`（旧 `6ef87ac`）とも、`Sources/` と DESIGN に差分はない。TCA は 1.26.2（`package/Package.resolved` の pin。依存はキャッシュから解決し、ネットワークは使っていない）。テストは `/private/tmp/claude-501/s/737580278225/scratchpad/x83/package/` のコピーにだけ置いた。リポジトリは変更していない（`git status` は実行前と同じ。直下に `Package.resolved` はない）。
 
 ## 0. 結論
 
@@ -77,7 +77,7 @@ X83 duringIsolationConfirmation beforeLate=notQuiescent(tcaBoundaryPending, "tri
 
 ## 3. C77 の根拠（ファイル:行）の確認
 
-いずれも `2e7c69a`（= `6ef87ac` と同じ内容）で確認した。
+いずれも `ff47666`（旧 `2e7c69a`）（= `836d6ea`（旧 `6ef87ac`）と同じ内容）で確認した。
 
 | 根拠 | 判定 |
 | --- | --- |

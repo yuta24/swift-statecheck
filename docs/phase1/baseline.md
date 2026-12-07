@@ -6,7 +6,7 @@
 
 | 項目 | 値 |
 | --- | --- |
-| コミット（`git rev-parse HEAD`。測定開始時） | `663ddc7f591421d87adaeb7920038e0b738a79ec`（作業ツリーには PR-8b の未コミットの変更が混ざる。縮小・探索のコードは PR-7 と同じ） |
+| コミット（`git rev-parse HEAD`。測定開始時） | `9a59361b4c5de8ad8e997f6cccdb48b29e26f6dc`（旧 `663ddc7f591421d87adaeb7920038e0b738a79ec`）（作業ツリーには PR-8b の未コミットの変更が混ざる。縮小・探索のコードは PR-7 と同じ） |
 | ツールチェーン | Apple Swift 6.4.2（`xcrun swift`、swiftlang-6.4.2.1.9） |
 | 機械・OS | Apple M4（10 コア、メモリ 16 GiB）、macOS 27.2（Darwin 27.2.0） |
 | ビルド | debug（`swift test` の既定）。時間の値は release より遅い |

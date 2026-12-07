@@ -2,7 +2,7 @@
 
 検証者: Pi（G91）。オーケストレーター: Claude。
 
-対象は C77 の [TCA-adapter-deep-review.md](TCA-adapter-deep-review.md) と、C90 の再現報告 `.build/agent-reports/C90-report.md`。C90 が実測した `2e7c69a` と検証時点の main `1481a72` の間で `Sources/` と `docs/phase2/DESIGN.md` に差分がないことは `git diff 2e7c69a..1481a72 --stat` で確認した。方法は静的読解のみ（ビルド・テストは実行していない）。C90 の実測ログ（`c90-test.log`、`c90-test3.log`）も読み、§2.2 の 24 通りの表と突き合わせた。
+対象は C77 の [TCA-adapter-deep-review.md](TCA-adapter-deep-review.md) と、C90 の再現報告 `.build/agent-reports/C90-report.md`。C90 が実測した `ff47666`（旧 `2e7c69a`）と検証時点の main `a304367`（旧 `1481a72`）の間で `Sources/` と `docs/phase2/DESIGN.md` に差分がないことは `git diff ff47666..a304367 --stat`（旧 `2e7c69a..1481a72`）で確認した。方法は静的読解のみ（ビルド・テストは実行していない）。C90 の実測ログ（`c90-test.log`、`c90-test3.log`）も読み、§2.2 の 24 通りの表と突き合わせた。
 
 ## 結論: **同意**
 

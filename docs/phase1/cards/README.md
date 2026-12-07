@@ -1,6 +1,6 @@
 # Phase 1 の実装カード（PR-8a〜PR-12）
 
-作成: Claude Opus 5.5（Task K2、2026-12-05）。根拠: `docs/phase1/DESIGN.md`（改訂 2）、`Spikes/Phase1APISketch/`、`Sources/` の PR-0〜PR-5b の実装（コミット `3b283de`）、`docs/phase1/PR-*-review.md` の申し送り。
+作成: Claude Opus 5.5（Task K2、2026-12-05）。根拠: `docs/phase1/DESIGN.md`（改訂 2）、`Spikes/Phase1APISketch/`、`Sources/` の PR-0〜PR-5b の実装（コミット `41aa6e8`（旧 `3b283de`））、`docs/phase1/PR-*-review.md` の申し送り。
 
 各カードは、設計の判断をカードの中で済ませ、実装者が「カードを満たすだけ」で済むように書いた。カードで決めたことは、各カードの「カードでの決定」の表にある。推測は「推測」と書いた。
 
