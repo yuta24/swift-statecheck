@@ -121,8 +121,8 @@ Phase 1 §9 の M（約 800 行まで）の目安を超えるため、2a → 2b 
 | 担当 | 結果 | 記録項目 |
 | --- | --- | --- |
 | 2a | T03・T10 合格（X69） | TCA 1.26.0・1.26.2 の実 Store と Plain Swift で X67 の seed と縮小を再現。下の 2a 実測に記録。 |
-| 2b | T09（実装後記入） | 取消前後の同期適用と `StoreTask` 保存、エラー型・フラグ、境界の手数と `TrialEnd`、隔離報告、各対照および `SendCancellationTests` の実行結果。 |
-| 2b | T12（実装後記入） | 依存値、両方の保留と片方だけの解放、通知・到着・`trialClosed` の捕捉・本体終了・tearDown の件数。10 回の各成否、TSan の構成・回数・診断、実行不能なら理由と代替ログ。 |
+| 2b | T09 合格（X73） | 取消前後の同期適用と `StoreTask` 保存、エラー型・フラグ、境界の手数と `TrialEnd`、隔離報告、各対照および `SendCancellationTests` の実行結果。 |
+| 2b | T12 合格。並列 TSan で停止（X73）、直列 TSan は両版合格（X74） | 依存値、両方の保留と片方だけの解放、通知・到着・`trialClosed` の捕捉・本体終了・tearDown の件数。通常反復と TSan の結果は下の 2b 実測に記録。 |
 | 2a・2b | 行列と API 差分（実装後記入） | 基点・差分、OS/SDK・Swift、版と pin/revision、関数の検出数と引数展開後の実行数、既知 issue・skip、警告数、API グラフ差分、CI と生ログの場所。 |
 | 2a・2b | DESIGN との差・要判断（実装後記入） | §3.2・§3.3・§4.1・§4.3 との照合、追加の差、判断者と理由、後続への申し送り。 |
 
@@ -157,6 +157,36 @@ TCA 1.26.0・1.26.2 の各セルで、実 Store と `ReducerSystem` の外部列
 **2b への申し送り。** `StoreInputFixture.Run` の観測記録は `trials.last` に書き込むため、逐次試行専用。T12 の並行試行では試行ごとに観測記録を持たせる。
 
 **PR-TCA1 からの申し送り。** 1b レビューと 1c の追従で、閉鎖後の入力は `.deliveryClosed`、解放後の snapshot は `.tornDown`。観測者の取消と探索 Task の取消を区別し、最初の期限と終了前の未完了 ID を保持する。時計の `sleep` は期限まで駐留し、連続して即時エラーを出す注入を避ける。T08 の起動前取消は両版の I3 の挙動に依存するので、T09・T12 の観測中取消は本体の起動と待機登録の通知を先に受ける。依存のラップ漏れは肯定宣言から自動検出できない。正常経路の issue は D2.5 に従い調査する。T11 の未走行の合成分岐と試行の自動取消・診断の差は PR-TCA3 に渡す。 [PR-TCA1 §5.2](PR-TCA1.md#52-実装時の記録欄)・[1a レビュー](PR-TCA1a-impl-review.md)・[1b レビュー](PR-TCA1b-impl-review.md#追加の申し送り軽微-6)・[1c レビュー](PR-TCA1c-impl-review.md#g64-再確認)
+
+#### 2b の実測（X73・X74）
+
+基点 `6ef87ac`。macOS 27.2.1 arm64（26B131）、Xcode 27.2（27B52）、macOS SDK 27.2、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。X61 の同版 lockfile と依存キャッシュを版別に複製した。2a の逐次専用 fixture から独立し、T12 は試行ごとの Store・scope・時計・ゲート・記録を使う。
+
+- **T09。** 両版の探索・具体再生で実 reducer 到達 2、依存呼び出し 1、送信 catch の count と StoreTask 数は各 2、素の `CancellationError` と取消フラグ真。仕様は `[0, 1]` を評価し、`incomplete(cancelled)`、`TrialEnd(.cancelled, .send(stepIndex: 1), 1)`、tearDown 1 回、`.isolated`。探索は factory／runsExecuted 各 1、coverage／生成各 2、反例・縮小なし、時間依存なし。再生は入力／送信／観測 3/2/1、記録した外部 Action 2 件、最後の count 1、停止 `.cancelled`。無取消の両対照は送信・観測 3 手、仕様の値 `[0, 1, 2, 3]`、`.passed`、隔離成功。C1 は factory・送信・終了処理が各 0。作成済み Store への直接送信では同じ型・フラグ、reducer／count／StoreTask 各 0、手動 tearDown 1 回。ラップエラーの両対照は `.systemError`／`.send`／index 1／`WrappedSendCancellation` を得た。観測中の取消では送信 1・観測 0、初期値だけ、`TrialEnd(.cancelled, .awaitBoundary(stepCount: 1), 0)`、配送許可・到達 0、本体終了 1、隔離成功。観測予算切れは出ず、対照の通常解放は配送・到達各 1 と応答後の観測を得た。
+- **T12。** 両本体の開始と観測タイマー開始が重なり、各 pending ID は `[1]`、観測は初期値のみ。A の完了または取消後も B は保留で、配送・終了・tearDown 各 0、依存コピーは 22 を返した。完了時の入力／送信／観測は各 1。依存・応答は A が 11、B が 22、配送許可／到達／本体終了は各 1、`TrialEnd(.completed, nil, 1)`。A の取消では入力／送信／観測 1/1/0、`incomplete(cancelled)`、取消要求 ID `[1]`、`TrialEnd(.cancelled, .awaitBoundary(stepCount: 1), 0)`。取消から復帰した本体が `trialClosed` を 1 回記録して配送前に戻り、配送許可・到達は各 0、本体終了は 1。各試行で tearDown 1 回・`.isolated`、依存コピーは当該試行が終わると `trialClosed`。
+
+| セル | pin / revision | 検出／テスト集計／引数展開後の実行 | 通常実行と反復 | 並列 TSan（X73、各 1 回） |
+| --- | --- | --- | --- | --- |
+| trait 無効 | 依存・trait とも空 | 295 / 295 / 548 | `build --build-tests`・`test --skip-build` 合格、警告 0 | 2b の対象外 |
+| 1.26.0 | 15 pins、`e2fa1df6cd9eec6fa6314aa20513e47da576f24e` | 331 / 330 / 604 | 全テスト合格、警告 0、反復 10/10（207.44 秒） | 70.80 秒、exit 1。既存テストのアサーション失敗 14 件、競合診断 0。T09・T12 は通過。 |
+| 1.26.2 | 14 pins、`377da4061db10d26337a71bb279c506bb951f50f` | 331 / 330 / 604 | 全テスト合格、警告 0、反復 10/10（203.97 秒） | 67.17 秒、exit 1。既存テストのアサーション失敗 16 件、競合診断 0。T09・T12 は通過。 |
+
+有効セルの Core 依存グラフ検査 1 件を除外し、無効／有効の実行関数は 290／325。各セルで既知 issue 6、skip 5。有効の TCA は 36 関数／57 ケース、2b は 5 関数／11 ケース。既存 `SendCancellationTests` の別実行は両版で 5 関数／7 ケースが通過。T14 陽性対照は意図した診断 1 件、通常 Store の予期しない runtime issue は 0。API 結果は `6ef87ac` との差分 0。Core 663 シンボル／986 関係、Testing 7／8（Core 拡張 2／2）、StateCheckTCA は両版各 45／67 で版間差も 0。ルートの `Package.resolved` は前後とも存在しなかった。
+
+X73 は並列 TSan で既存 T03・T10 が壁時計の観測予算（2 秒）を超え、§5.1 の停止条件として作業を止めた。両版で T08、1.26.2 では T07 も失敗した。基点 `6ef87ac` のテストに差し替えて同じ構成を再ビルドすると、1.26.0 は T03 で 8 件、1.26.2 は T03・T10 で 11 件のアサーション失敗が観測予算切れに伴って再現した。1.26.2 で T03 だけを選んだ TSan 実行は 2 ケースとも通過した。基点の再現も含め、並列 TSan の競合診断は 0 件だった。
+
+ユーザーの判断に従い、オーケストレーターが 2026-12-07 に `x73/verify-serial.sh` で TSan の TCA suite を版ごとに 1 回再試行した。テストの検査は維持し、TSan のテストコマンドに `--no-parallel` を指定した。生ログは各版の `x73/<版>/tsan-serial.log`。
+
+| TCA | 直列 TSan | Swift Testing | 壁時計（ビルド込み） |
+| --- | --- | --- | ---: |
+| 1.26.0 | exit 0、失敗 0、TSan 診断 0 | 8 suite、36 テスト合格、3.930 秒 | 63.95 秒 |
+| 1.26.2 | exit 0、失敗 0、TSan 診断 0 | 8 suite、36 テスト合格、4.032 秒 | 63.88 秒 |
+
+Stability は trait 有効の反復・TSan を別の版別 matrix に分ける。`tca-repeat` は既定の Swift Testing 並列で全テストを 10 回実行し、`tca-thread-sanitizer` は別の scratch で TCA suite を各版 1 回直列実行する。§6.3 の TSan 手順を使う場合も、そのテストコマンドに限り `--no-parallel` を指定する。各ジョブは 30 分、テストの実行ステップは 25 分。ローカルの依存準備と製品 build は版順に 32.11／35.29 秒、通常の全検査を経た 10 回までの合計は約 4.7／5.2 分。X73 の並列 TSan は依存準備 8.53／5.58 秒、build 37.10／36.31 秒、依存準備込みの全体 79.33／72.75 秒だった。既存 Stability の実測 6 分／8 分と通常 TCA CI の約 3.5 分を踏まえ、依存取得と runner の遅延に余裕を取り、ジョブ上限まで 5 分を artifact 保存用に残した。版、構成、取得済み lockfile、途中のログを失敗時にも保存する。workflow の YAML・Bash と失敗伝播はローカルで検証し、GitHub Actions 上での実行は未確認。通常反復の各回、TSan、再現は scratchpad の `x73/`、報告は `logs/X73-report.md` と `logs/X74-report.md`。 [Stability](../../../.github/workflows/stability.yml)
+
+X73 時点の Swift と workflow は計 727 行。対照の個別検査、失敗経路の Task 回収、pin と途中ログ保存を含めて見積もりを超えた。同期キーは Swift 6.4.2 の警告回避のため同型の `(())` 表記を使った。
+
+**PR-TCA3 の判断。** §4.3 の同期取消の型・フラグは両版で一致し、直列 TSan も両版で合格した。TSan による着手保留を解除し、PR-TCA3 に進める。利用者が TSan や負荷の高い環境でテストを並列実行すると `observationBudgetExceeded` が発生しうる。対処として、テストの直列実行と観測予算の指定方法を README と移行ガイドに記載する。
 
 ## 6. 検証コマンド
 
@@ -339,14 +369,14 @@ TSAN_AREA="$CELL/tsan-run"
 copy_root "$TSAN_ON"
 cp "$CELL/Package.resolved" "$TSAN_ON/Package.resolved"
 seed_cache "$CELL/run/cache" "$TSAN_AREA"
-spm "$TSAN_AREA" "$TSAN_ON" test "${LOCKED[@]}" --sanitize=thread --filter StateCheckTCATests \
+spm "$TSAN_AREA" "$TSAN_ON" test "${LOCKED[@]}" --sanitize=thread --filter StateCheckTCATests --no-parallel \
   2>&1 | tee "$CELL/tsan.log"
 grep -F 'Suite StoreParallelTrialTests passed' "$CELL/tsan.log"
 if grep -Eq 'WARNING: ThreadSanitizer|SUMMARY: ThreadSanitizer|FATAL: ThreadSanitizer' "$CELL/tsan.log"; then exit 1; fi
 cmp "$CELL/Package.resolved" "$TSAN_ON/Package.resolved"
 ```
 
-- **PR と常設 CI。** PR 上の通常回帰は現行の `macos-tca` 両版に含める。既存の Stability の Phase 1 ジョブに加え、夜間・手動の macOS 版別ジョブで trait 有効の全テストを既定の Swift Testing 並列で 10 回、別 scratch の TCA suite を TSan で各版 1 回動かす。テストログ、構成・版と lockfile を残す。`--parallel` / `--no-parallel`、executor の上書き、リトライでの失敗隠しは用いない。各反復は新しいテストプロセスで走り、同一プロセスの試行の重なりは §4.2 が検査する。Linux の実 TCA は現行行列に含まれず、無効とダミーのジョブを使う。 [CI](../../../.github/workflows/ci.yml)・[Stability](../../../.github/workflows/stability.yml)
+- **PR と常設 CI。** PR 上の通常回帰は現行の `macos-tca` 両版に含める。既存の Stability の Phase 1 ジョブに加え、夜間・手動の macOS 版別ジョブで trait 有効の全テストを既定の Swift Testing 並列で 10 回、別 scratch の TCA suite を TSan で各版 1 回動かす。§5.2 に記録した観測予算切れを避けるため、TSan のテストコマンドに限り `--no-parallel` を指定する。テストログ、構成・版と lockfile を残す。executor の上書き、リトライでの失敗隠しは用いない。各反復は新しいテストプロセスで走り、同一プロセスの試行の重なりは §4.2 が検査する。Linux の実 TCA は現行行列に含まれず、無効とダミーのジョブを使う。 [CI](../../../.github/workflows/ci.yml)・[Stability](../../../.github/workflows/stability.yml)
 - **Stability の時間枠とログ。** 通常の 10 回実行と TSan を別ジョブにし、それぞれ TCA の版を matrix で分ける。依存解決・ビルド・テストの所要時間を版と構成ごとに測り、既存ジョブの 120 分を目安に `timeout-minutes` を決める。失敗時にもその時点までのログ・構成・取得済みの lockfile を保存する。所要時間と採用した時間枠を §5.2 に記録する。
 - **TSan が実行できない環境。** 同じツールチェーン・アーキテクチャで小さな instrumented Swift プログラムをビルド・起動し、オプション非対応、runtime 不在、runner の起動制約などを切り分ける。小プログラムが通り TCA 付きビルドが失敗する場合は、同じ版・pin の通常ビルドと初出の診断を照合し、マクロの展開や plugin 起動を切り分ける。sandbox の診断が出た場合は §6 冒頭の手順で再試行し、元の診断と結果を残す。TSan のセルを実行不能として OS・ツールチェーン・診断と通常の 10 回の結果を記録し、TSan を実行できる macOS で補う。プログラムの検出競合やテストの失敗は §5.1 の停止条件。実行不能だけを確認した場合は TSan 成功として集計せず、必須の macOS 構成で確認できなければ §5.2 に未検証として残し、別 runner での確認か受け入れの扱いを判断する。
 

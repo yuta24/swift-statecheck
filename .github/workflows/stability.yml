@@ -71,3 +71,133 @@ jobs:
         run: xcrun swift test --sanitize=thread
       - name: Run all tests with Thread Sanitizer (3 of 3)
         run: xcrun swift test --sanitize=thread
+
+  tca-repeat:
+    name: macOS · TCA ${{ matrix.tca }} · all tests 10 times
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tca: ["1.26.0", "1.26.2"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TCA_VERSION: ${{ matrix.tca }}
+      STABILITY_MODE: repeat
+    steps:
+      - &tca_checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - &tca_paths
+        name: Prepare isolated paths
+        id: cell
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d "$RUNNER_TEMP/statecheck-tca-$STABILITY_MODE-$TCA_VERSION.XXXXXX")"
+          mkdir -p "$dir/artifact"
+          printf 'dir=%s\n' "$dir" >> "$GITHUB_OUTPUT"
+      - &tca_run
+        name: Resolve the pinned version and run the stability tests
+        timeout-minutes: 25
+        shell: bash
+        env:
+          CHECK: ${{ steps.cell.outputs.dir }}
+        run: |
+          set -euo pipefail
+          TIMEFORMAT='Wall time: %3R seconds'
+          ON="$CHECK/package"
+          AREA="$CHECK/run"
+          ARTIFACT="$CHECK/artifact"
+          LOCK="$ON/Package.resolved"
+          spm() {
+            local command="$1"
+            shift
+            TMPDIR="$AREA/tmp" XDG_CACHE_HOME="$AREA/xdg" \
+              CLANG_MODULE_CACHE_PATH="$AREA/clang" SWIFTPM_MODULECACHE_OVERRIDE="$AREA/swift" \
+              xcrun swift "$command" --package-path "$ON" --disable-sandbox \
+              --scratch-path "$AREA/build" --cache-path "$AREA/cache" \
+              --config-path "$AREA/config" --security-path "$AREA/security" "$@"
+          }
+          {
+            printf 'trait=TCA\nTCA_VERSION=%s\nmode=%s\n' "$TCA_VERSION" "$STABILITY_MODE"
+            uname -sm
+            xcrun swift --version
+            xcodebuild -version
+            sw_vers
+            xcrun --sdk macosx --show-sdk-version
+          } 2>&1 | tee "$ARTIFACT/environment.txt"
+          grep -F 'Apple Swift version 6.4.2 ' "$ARTIFACT/environment.txt"
+          mkdir -p "$ON/docs" "$AREA/tmp" "$AREA/xdg"
+          cp -R "$GITHUB_WORKSPACE/Package.swift" "$GITHUB_WORKSPACE/Sources" \
+            "$GITHUB_WORKSPACE/Tests" "$GITHUB_WORKSPACE/README.md" "$ON/"
+          cp -R "$GITHUB_WORKSPACE/docs/schemas" "$ON/docs/"
+
+          { time spm package --traits TCA resolve; } 2>&1 | tee "$ARTIFACT/resolve.log"
+          cp "$LOCK" "$ARTIFACT/initial-Package.resolved"
+          { time spm package --traits TCA resolve swift-composable-architecture --version "$TCA_VERSION"; } \
+            2>&1 | tee "$ARTIFACT/pin-resolve.log"
+          cp "$LOCK" "$ARTIFACT/pinned-Package.resolved"
+          python3 - "$LOCK" "$TCA_VERSION" <<'PY' | tee "$ARTIFACT/revision.txt"
+          import json
+          from pathlib import Path
+          import sys
+
+          pins = json.loads(Path(sys.argv[1]).read_text())["pins"]
+          matched = [pin["state"] for pin in pins if pin["identity"] == "swift-composable-architecture"]
+          if len(matched) != 1 or matched[0].get("version") != sys.argv[2] or not matched[0].get("revision"):
+              raise SystemExit(f"unexpected TCA pin: {matched}")
+          print(matched[0]["revision"])
+          PY
+
+          LOCKED=(--only-use-versions-from-resolved-file --traits TCA)
+          if [[ "$STABILITY_MODE" == repeat ]]; then
+            { time spm build "${LOCKED[@]}" --build-tests; } 2>&1 | tee "$ARTIFACT/build.log"
+            for attempt in {1..10}; do
+              log="$ARTIFACT/repeat-$attempt.log"
+              { time spm test "${LOCKED[@]}" --skip-build \
+                --skip 'CoreDependencyTests.*packageHasNoExternalDependencies'; } 2>&1 | tee "$log"
+              grep -F 'Suite StoreParallelTrialTests passed' "$log"
+            done
+          else
+            # Under TSan, parallel tests exceeded wall-clock observation budgets.
+            # The TCA suite passed serially on both 1.26.0 and 1.26.2.
+            { time spm test "${LOCKED[@]}" --sanitize=thread --filter StateCheckTCATests --no-parallel; } \
+              2>&1 | tee "$ARTIFACT/tsan.log"
+            grep -F 'Suite StoreParallelTrialTests passed' "$ARTIFACT/tsan.log"
+            if grep -E 'WARNING: ThreadSanitizer|SUMMARY: ThreadSanitizer|FATAL: ThreadSanitizer' "$ARTIFACT/tsan.log"; then
+              exit 1
+            fi
+          fi
+          cmp "$LOCK" "$ARTIFACT/pinned-Package.resolved"
+          git -C "$AREA/build/checkouts/swift-composable-architecture" rev-parse HEAD | diff - "$ARTIFACT/revision.txt"
+      - &tca_artifact
+        name: Save stability logs and lockfiles
+        # The cell id belongs to Prepare isolated paths, so test failures still allow uploads.
+        if: ${{ always() && steps.cell.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tca-stability-${{ env.STABILITY_MODE }}-${{ matrix.tca }}
+          path: |
+            ${{ steps.cell.outputs.dir }}/artifact/
+            ${{ steps.cell.outputs.dir }}/package/Package.resolved
+          if-no-files-found: warn
+
+  tca-thread-sanitizer:
+    name: macOS · TCA ${{ matrix.tca }} · Thread Sanitizer
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tca: ["1.26.0", "1.26.2"]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TCA_VERSION: ${{ matrix.tca }}
+      STABILITY_MODE: tsan
+    steps:
+      - *tca_checkout
+      - *tca_paths
+      - *tca_run
+      - *tca_artifact
