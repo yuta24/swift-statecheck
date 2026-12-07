@@ -120,13 +120,41 @@ Phase 1 §9 の M（約 800 行まで）の目安を超えるため、2a → 2b 
 
 | 担当 | 結果 | 記録項目 |
 | --- | --- | --- |
-| 2a | T03・T10（実装後記入） | 両版の外部列と reducer 到達、手数、T03 の `deadEnds` と種類別の有効／生成数、型名と opt-in の説明、T10 の元と縮小後の選択値・手境界・仕様 ID、保存 JSON の再生と正常版対照。 |
+| 2a | T03・T10 合格（X69） | TCA 1.26.0・1.26.2 の実 Store と Plain Swift で X67 の seed と縮小を再現。下の 2a 実測に記録。 |
 | 2b | T09（実装後記入） | 取消前後の同期適用と `StoreTask` 保存、エラー型・フラグ、境界の手数と `TrialEnd`、隔離報告、各対照および `SendCancellationTests` の実行結果。 |
 | 2b | T12（実装後記入） | 依存値、両方の保留と片方だけの解放、通知・到着・`trialClosed` の捕捉・本体終了・tearDown の件数。10 回の各成否、TSan の構成・回数・診断、実行不能なら理由と代替ログ。 |
 | 2a・2b | 行列と API 差分（実装後記入） | 基点・差分、OS/SDK・Swift、版と pin/revision、関数の検出数と引数展開後の実行数、既知 issue・skip、警告数、API グラフ差分、CI と生ログの場所。 |
 | 2a・2b | DESIGN との差・要判断（実装後記入） | §3.2・§3.3・§4.1・§4.3 との照合、追加の差、判断者と理由、後続への申し送り。 |
 
 **X65・X67 の調査。** 基点には両版で使う送信前後の取消チェックと型付きの入力拒否、試行の終了報告、内部時計がある。X67 は §3.1 と同じ生成器・仕様の Plain Swift fixture を Core の公開 `explore` で実行した。master seed 0・1・2 の外部列は順に `[.submit(1)]`、`[.note, .submit(1)]`、`[.note, .submit(2)]`。縮小を無効にしたバグ版の反例が返す選択値・手境界は順に `[1, 0]`・`[2]`、`[0, 1, 0]`・`[1, 3]`、`[0, 1, 1]`・`[1, 3]`。実装時に実 Store で T03 と T10 を再確認し、外部列・手数・coverage・反例の選択値と手境界の実測値をこの §5.2 に記録する。 [実行コマンドと出力](PR-TCA2-review.md#codex-の対応)
+
+#### 2a の実測（X69）
+
+TCA 1.26.0・1.26.2 の各セルで、実 Store と `ReducerSystem` の外部列、到達列、依存呼び出し、仕様評価境界が一致した。下表は正常版の探索と縮小を無効にしたバグ版の元の選択列。seed 1 は X67 との照合用プローブで実施した。
+
+| seed | 正常版の外部列 → 到達列 | 依存・最終 `requested/received` | 送信手数 / `deadEnds` | 有効／生成 `note`、`submit` | 元の選択値・手境界 |
+| --- | --- | --- | --- | --- | --- |
+| 0 | `[.submit(1)]` → `[.submit(1), .receipt(1)]` | `[1]`・1/1 | 1 / 1 | 1/0、1/1 | `[1, 0]`・`[2]` |
+| 1 | `[.note, .submit(1)]` → `[.note, .submit(1), .receipt(1)]` | `[1]`・1/1 | 2 / 1 | 1/1、2/1 | `[0, 1, 0]`・`[1, 3]` |
+| 2 | `[.note, .submit(2)]` → `[.note, .submit(2), .receipt(2)]` | `[2]`・2/2 | 2 / 1 | 1/1、2/1 | `[0, 1, 1]`・`[1, 3]` |
+
+- T03 の具体再生は TCA 1.26.0・1.26.2 の各セルで実 Store 経路のみ実行した。`.receipt(1)` は `.systemError`／`.send`／index 0、`NonExternalActionError`、説明 `nil`、停止理由 `.systemError`。入力／送信／観測は 1/1/0、記録 step は `.receipt(1)`、実 reducer 到達・依存呼び出しは各 0、初期状態のみ観測した。正常な `.submit(1)` の対照は 1/1/1、`.passed`／`.completed`、`.receipt(1)` が一度到達し最終 1/1。誤生成の探索も両設定で同じ型名・phase・index、coverage 1 手、到達・依存各 0、`inconclusive` に初期状態と `.receipt(1)` の step、停止箇所 `.send(stepIndex: 0)`。説明は既定 `nil`、opt-in `外部 Action として宣言されていない Action が入力に含まれる`。
+- T10 の正常版は両アダプターとも seed 2 の外部 2 手を通過し反例なし。バグ版の元の到達は `[.note, .submit(2), .receipt(3)]`、依存 `[2]`、観測は `nil/nil → nil/nil → 2/3`。`receipt.matches-request`（`.invariant`）で違反し、元の 2 手 `[0, 1, 1]`・`[1, 3]` から `[1, 0]`・`[2]` の 1 手 `[.submit(1)]` に縮小した。元と縮小後のメタデータも一致。縮小候補は `.receipt(2)` が一度到達、依存 `[1]`、最終 1/2。採用 1 件、`.fixpoint`、観測予算切れと時間依存棄却は各 0、Store の終了報告は `.isolated`。
+- 保存した `statecheck.trace` v1 の action step は `submit` 1 件（復元 `.submit(1)`）。期待値は `.violation`／`receipt.matches-request`／1 手。両アダプターのバグ版と正常版とも入力／送信／観測は 1/1/1、外部列は `[.submit(1)]`、依存 `[1]`。バグ版は `.receipt(2)`／最終 1/2／`.violation`／`.reproduced`。正常版は `.receipt(1)`／最終 1/1／`.passed`／`.completed`／`.notReproduced(.differentStatus)`。
+
+検証基点 `34b05b8`、macOS 27.2.1 arm64（26B131）、Xcode 27.2（27B52）、macOS SDK 27.2、Apple Swift 6.4.2（`swiftlang-6.4.2.1.9`）。§6.1・§6.2 を X61 の lockfile と依存キャッシュの複製で実行した。`symbolgraph-extract` は `--show-bin-path` の `build/out/Products/Debug` を `-I` に指定。`StateCheckTCA.swiftmodule` と `ComposableArchitecture.swiftmodule` は両版とも同じディレクトリにあった。
+
+| セル | TCA pin / revision | 検出 / テスト集計 / 引数展開後の実行 | 結果 |
+| --- | --- | --- | --- |
+| trait 無効 | 依存・trait とも空 | 295 / 295 / 548（実行関数 290、skip 5、TCA 0） | `build --build-tests`・`test --skip-build` 合格、警告 0 |
+| TCA 1.26.0 | 15 pins、`e2fa1df6cd9eec6fa6314aa20513e47da576f24e` | 326 / 325 / 593（実行関数 320、skip 5） | `StateCheckTCA` build・全テスト合格、警告 0 |
+| TCA 1.26.2 | 14 pins、`377da4061db10d26337a71bb279c506bb951f50f` | 326 / 325 / 593（実行関数 320、skip 5） | `StateCheckTCA` build・全テスト合格、警告 0 |
+
+有効セルはカード指定の Core 依存グラフ検査 1 件を除外。各版で TCA は 31 関数／46 ケース、2a は 4 関数／6 ケース、`SendCancellationTests` の別実行は 5 関数／7 ケース。全セルの既知 issue 6 件は従来どおり。両版とも T14 陽性対照が診断 1 件を捕捉し、通常 Store の予期しない issue は 0。基点との差は Core 663 シンボル／986 関係、Testing 7／8（Core 拡張 2／2）、StateCheckTCA 両版各 45／67 の全グラフで 0。TCA 版間差も 0。ルートの `Package.resolved` は前後とも存在しなかった。
+
+§3.2・§3.3 に記載済みの DESIGN との差の範囲で受け入れ条件を満たした。Swift 6.4.2 のマクロ展開で Core の `Observation` 型が `Observation` モジュール名と競合するため、fixture は Core の使用宣言を選択 import した。2a の停止条件は該当せず、2b に進める。CI は PR-TCA1c の 6 ジョブ成功を基点とし、X69 の検証はローカルで実施。報告は `/private/tmp/claude-501/s/737580278225/scratchpad/logs/X69-report.md`、生ログ・再現スクリプト・symbolgraph は同 scratchpad の `x69/`。
+
+**2b への申し送り。** `StoreInputFixture.Run` の観測記録は `trials.last` に書き込むため、逐次試行専用。T12 の並行試行では試行ごとに観測記録を持たせる。
 
 **PR-TCA1 からの申し送り。** 1b レビューと 1c の追従で、閉鎖後の入力は `.deliveryClosed`、解放後の snapshot は `.tornDown`。観測者の取消と探索 Task の取消を区別し、最初の期限と終了前の未完了 ID を保持する。時計の `sleep` は期限まで駐留し、連続して即時エラーを出す注入を避ける。T08 の起動前取消は両版の I3 の挙動に依存するので、T09・T12 の観測中取消は本体の起動と待機登録の通知を先に受ける。依存のラップ漏れは肯定宣言から自動検出できない。正常経路の issue は D2.5 に従い調査する。T11 の未走行の合成分岐と試行の自動取消・診断の差は PR-TCA3 に渡す。 [PR-TCA1 §5.2](PR-TCA1.md#52-実装時の記録欄)・[1a レビュー](PR-TCA1a-impl-review.md)・[1b レビュー](PR-TCA1b-impl-review.md#追加の申し送り軽微-6)・[1c レビュー](PR-TCA1c-impl-review.md#g64-再確認)
 
