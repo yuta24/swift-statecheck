@@ -7,6 +7,167 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct StoreIsolationTests {
+    @Test func expiredSenderDiagnosticTakesPrecedenceForAnExternalAction() async throws {
+        var expired: StoreEffect<Action>.Send?
+        let system = makeSystem(configure: { _, scope in scope.declareNoDependencies() }) { _ in
+            .run { expired = $0 }
+        }
+        try await system.send(.start)
+        try #require(await system.awaitBoundary(budget: .default) == .quiescent)
+        let send = try #require(expired)
+
+        send(.unexpected)
+
+        #expect(await system.awaitBoundary(budget: .init(wallClock: .zero)) == .notQuiescent(.init(
+            code: .observationBudgetExceeded, detail: "invalidEffectSender, unfinishedEffectIDs=[]"
+        )))
+        #expect(system.tracker.permittedDeliveries == 0)
+        #expect(system.tracker.reducerArrivals == 0)
+    }
+
+    @Test func expiredSenderDuringIsolationConfirmation() async throws {
+        let hold = BodyHold()
+        defer { hold.release() }
+        let clock = IsolationClock()
+        var expired: StoreEffect<Action>.Send?
+        let system = makeSystem(clock: clock.clock, configure: { _, scope in scope.declareNoDependencies() }) { action in
+            switch action {
+            case .start: .run { expired = $0 }
+            case .checkpoint: .run { _ in await hold.wait() }
+            default: .none
+            }
+        }
+        try await system.send(.start)
+        let firstTask = try #require(system.tasks.first)
+        await firstTask.finish()
+        #expect(system.tracker.endedCount == 1)
+        let send = try #require(expired)
+
+        try await system.send(.checkpoint)
+        await hold.waitForArrival()
+        let ending = Task { await system.tearDown(interrupted) }
+        await clock.timer.waitForArrival()
+        #expect(clock.deadline == .seconds(2))
+        #expect(system.tracker.cancellationRequestedIDs == [2])
+        let waiting = BoundaryResult.notQuiescent(.init(
+            code: .init(rawValue: "tcaBoundaryPending"), detail: "trialTearDown, unfinishedEffectIDs=[2]"
+        ))
+        #expect(system.currentBoundary() == waiting)
+        send(.response)
+        #expect(system.currentBoundary() == waiting)
+        hold.release()
+
+        let isolation = await ending.value
+        #expect(isolation == .notConfirmed(reason: "effectSenderOutlivedBody"))
+        #expect(system.tracker.endedCount == 2)
+        #expect(system.tracker.permittedDeliveries == 0)
+        #expect(system.tracker.reducerArrivals == 0)
+    }
+
+    @Test func expiredSenderAfterFinalObservation() async throws {
+        var expired: StoreEffect<Action>.Send?
+        let system = makeSystem(configure: { _, scope in scope.declareNoDependencies() }) { _ in
+            .run { expired = $0 }
+        }
+        let probe = StoreTrialProbe(store: system)
+        probe.beforeTearDown = {
+            #expect(system.currentBoundary() == .quiescent)
+            guard let expired else {
+                Issue.record("The finished body did not leave a sender")
+                return
+            }
+            expired(.response)
+        }
+        let result = try await explore(
+            passingSpecification, actions: startAction, configuration: .init(seed: 0, runs: 1, maxSteps: 1)
+        ) { probe }
+
+        #expect(probe.ends == [completed])
+        #expect(probe.isolations == [.notConfirmed(reason: "effectSenderOutlivedBody")])
+        #expect(result.verdict == .incomplete(.init(code: .isolationNotConfirmed)))
+        #expect(!result.isTimingDependent)
+        #expect(system.tracker.permittedDeliveries == 0)
+        #expect(system.tracker.reducerArrivals == 0)
+    }
+
+    @Test func expiredSenderAfterIsolationReport() async throws {
+        var expired: StoreEffect<Action>.Send?
+        let system = makeSystem(configure: { _, scope in scope.declareNoDependencies() }) { _ in
+            .run { expired = $0 }
+        }
+        try await system.send(.start)
+        #expect(await system.awaitBoundary(budget: .default) == .quiescent)
+        let send = try #require(expired)
+        #expect(await system.tearDown(completed) == .isolated)
+
+        send(.response)
+
+        #expect(system.tracker.effectSenderOutlivedBody)
+        #expect(await system.tearDown(completed) == .isolated)
+        #expect(system.tracker.permittedDeliveries == 0)
+        #expect(system.tracker.reducerArrivals == 0)
+    }
+
+    @Test(arguments: [0, 1])
+    func naturallyEscapedSender(yields: Int) async throws {
+        var store: System?
+        var escape: Task<Bool, Never>?
+        let result = try await explore(
+            passingSpecification, actions: startAction, configuration: .init(
+                seed: 0, runs: 1, maxSteps: 2, observationBudget: .init(wallClock: .seconds(1))
+            )
+        ) {
+            let system = System(
+                initialState: State(), isExternalAction: { $0.isExternal },
+                configureDependencies: { _, scope in scope.declareNoDependencies() }
+            ) { state, action in
+                state.actions.append(action)
+                guard state.actions == [.start] else { return .none }
+                return .run { send in
+                    escape = Task { @MainActor in
+                        for _ in 0..<yields { await Task.yield() }
+                        let wasOpen = store?.tracker.isOpen == true
+                        send(.response)
+                        return wasOpen
+                    }
+                }
+            }
+            store = system
+            return system
+        }
+
+        let task = try #require(escape)
+        let system = try #require(store)
+        let wasOpen = await task.value
+        let isolation = await system.tearDown(completed)
+        #expect(system.tracker.permittedDeliveries == 0)
+        #expect(system.tracker.reducerArrivals == 0)
+        if yields == 0 {
+            // This canary relies on MainActor job ordering. The escaped send must run after
+            // the body ends and before the trial resumes from observation, with the real-time
+            // budget still open.
+            #expect(wasOpen)
+            #expect(result.verdict == .notQuiescent(.init(
+                code: .observationBudgetExceeded, detail: "invalidEffectSender, unfinishedEffectIDs=[]"
+            )))
+            #expect(isolation == .notConfirmed(reason: "effectSenderOutlivedBody"))
+            #expect(result.isTimingDependent)
+        } else {
+            #expect(!wasOpen)
+            #expect(result.coverage.exploration.steps == 2)
+            #expect(!result.isTimingDependent)
+            // The yield leaves the delivery gate closed. The escaped task and the isolation
+            // check can then run in either order on MainActor.
+            switch isolation {
+            case .isolated:
+                #expect(result.verdict == .passed)
+            case .notConfirmed(let reason):
+                #expect(reason == "effectSenderOutlivedBody")
+                #expect(result.verdict == .incomplete(.init(code: .isolationNotConfirmed)))
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func t08CancellationClosesTheDependencyBeforeTheBodyCanUseIt(started: Bool) async throws {
         let gate = Fixture.Gate()

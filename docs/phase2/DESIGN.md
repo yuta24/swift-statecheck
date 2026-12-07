@@ -204,7 +204,7 @@ Xcode GUI からの直接追加で trait を設定する方法と、同じプロ
 | reducer が `.run` を返す | ネイティブ `.run` を作るときに試行内で一意の ID を同期登録する。TCA の Task が起動する前も未完了として扱う |
 | 本体が起動して Action を送る | 本体の入口を記録し、試行と Effect ID に結び付いた送信口を渡す。MainActor 上で試行の配送が開いており、送信元 ID が有効・実行中でキャンセル要求前であり、`isExternalAction(action)` が偽の場合にだけ、中継バッファなしで TCA の `Send` に渡す。閉鎖・取消後の配送は破棄する。配送が開いている間に型付き `.run` や同期 `.send(action)` が外部 Action を出そうとした場合は拒否し、`externalActionFromEffect` を記録して観測不能にする。ルート reducer の入口では全体の配送ゲートを再検査し、通過した応答が起動する Effect に新しい ID を付ける |
 | 本体が戻る | 本体全体を囲む `defer` で終了を一度だけ記録し、送信口を無効化する。終了までに送った応答とその後続 Effect は TCA の reducer 経路で適用・登録される |
-| 帰属・観測に失敗する | `.unobserved` の宣言、`externalActionFromEffect`、配送が開いている間の無効な所有者・終了済み送信口の使用などを検出したら、最初の診断を試行に保持し、追加の配送を閉じる。後から完了件数がそろっても観測可能へ遷移させない |
+| 帰属・観測に失敗する | `.unobserved` の宣言、`externalActionFromEffect`、配送が開いている間の無効な所有者・終了済み送信口の使用などを検出したら、最初の診断を試行に保持し、追加の配送を閉じる。終了済み送信口からの外部 Action では、送信元の検査が優先され、この送信の診断は `invalidEffectSender` になる。後から完了件数がそろっても観測可能へ遷移させない |
 | 配送を閉じる | 閉鎖には明示の理由を渡し、最初の理由を試行内の診断に保持する。診断が入ると配送ゲートは閉じる |
 | 境界を待つ | 予算切れが未確定で、配送ゲートが開き、未完了 ID がない場合に `.quiescent`。予算切れを確定済みなら同じ理由を返す。それ以外は登録・終了等のイベントかキャンセル・時間予算の通知を待つ。待機登録と状態検査を直列化し、各待機を一度だけ解放する。予算は `ContinuousClock` で測り、途中の通知で期限を延ばさない |
 
@@ -222,7 +222,7 @@ PR-P2 から生成時の登録、本体の終了通知、イベントで起こ�
 
 1. `makeSystem` の呼び出しごとに Store、追跡状態、依存の実体と試行専用の配送・依存ゲートを作る。`StoreDependencyScope.wrap` と `wrapAsync` は入口でゲートを検査し、`wrapAsync` は結果を返す前にも検査する。閉鎖後は `StoreDependencyError.trialClosed` を投げる。既に始まった操作は、`await` から復帰して書き込みやコールバックを行う前に `checkOpen()` を呼ぶ。依存のコピーは同じ閉鎖状態を共有する。隔離の宣言には `declareNoDependencies()`、`declareAllDependenciesWrapped()`、`markIsolationUnconfirmed(reason:)` を使う。隔離判定は利用者の宣言を根拠とするため、包み忘れは自動検出できない。
 2. `tearDown` は Core から各試行・縮小候補につき一度。MainActor の同期区間で入力と Effect の配送を閉じ、依存を切り離し、その後、未完了 ID にキャンセル要求を記録してから保持した `StoreTask.cancel()` を呼ぶ。Store の破棄もこの順序の後に行う。PR-P2 I3 は起動前のキャンセル後も本体が起動し、利用者のゲートに到達して終了する `start/arrival/end: 1/1/1` を 3 回観測した。アダプターの送信口とルート reducer のゲートで応答を破棄し、本体の終了は記録する。本体から試行外へ副作用が出るかは手順 1 の依存遮断と利用側の協力契約に依存する。 [PR-P2 I3](../phase1/connection-probes.md#調査i1i6)
-3. 遮断・キャンセル後は、探索 Task の取消と独立した上限付きの確認（暫定 2 秒）で終了通知を受け取る。全登録の本体終了と依存の隔離を確認できれば `.isolated`。隔離を確認できなければ `.notConfirmed` を返し、本体と依存の両方に問題があれば `effectBodiesUnfinished` の後に `dependencyOutsideGate` または `dependenciesUndeclared` を記録する。`StoreTask.cancel()`、`finish()` の復帰、購読解除を本体終了の証拠に使わない。配送を閉じた後の `send` は `.deliveryClosed`、Store 解放後の `snapshot()` は `.tornDown` を投げる。
+3. 遮断・キャンセル後は、探索 Task の取消と独立した上限付きの確認（暫定 2 秒）で終了通知を受け取る。全登録の本体終了と依存の隔離を確認でき、隔離判定までに本体の寿命を超えた送信口の使用が記録されていなければ `.isolated`。隔離を確認できなければ `.notConfirmed` を返し、該当する理由を本体の未終了（`effectBodiesUnfinished`）、送信口の使用（`effectSenderOutlivedBody`）、依存（`dependencyOutsideGate` または `dependenciesUndeclared`）の順に記録する。本体の寿命を超えた送信口の使用は配送が閉じた後も記録し、最初の境界診断は保持する。`StoreTask.cancel()`、`finish()` の復帰、購読解除を本体終了の証拠に使わない。配送を閉じた後の `send` は `.deliveryClosed`、Store 解放後の `snapshot()` は `.tornDown` を投げる。手と手の間の診断で配送が閉じた場合も `.deliveryClosed` を投げる。通常の `explore { StoreSystem(...) }` では、観測から次の `send` まで中断点がないため、この区間に診断は入らない。
 4. Effect の取消完了を証明できない経路（例として購読解除で本体が見えなくなるもの）は、探索の入口で `.unobserved` に分類し、観測不能の理由を記録する。追跡済みの本体が観測予算を超えて残る場合、Core はまず `notQuiescent` を確定し、その後 `tearDown` を呼ぶ。取り消しても本体が戻らなければ、確認失敗を `IsolationReport.notConfirmed` に残す。Core は次の試行・候補を開始しない。`notQuiescent` や既に得た違反は維持され、`passed` / `incomplete` は Core の規則で `incomplete(isolationNotConfirmed)` になる。取消要求の記録だけでは未完了 ID を除去できない。
 
 **U2 (b) の送信経路。** TCA の `Store.send` は非 throwing。アダプターの `send` は同期適用の前と、適用後に `StoreTask` を保存した直後に `Task.checkCancellation()` を呼ぶ。探索タスクの取消は素の `CancellationError` として伝え、実行済みの減算・応答等を巻き戻さない。Core は Action の `send` がこの例外を投げ、catch 時点で `Task.isCancelled` が真なら、`TrialEnd(.cancelled, interruptedOperation: .send(stepIndex: …), …)` とし、隔離確認済みなら `incomplete(cancelled)` を返す。送信として記録された手と最後に観測した境界の手数は区別する。Effect 自身の Dependency が返すキャンセルは本体内で扱う。包んだエラー、取消フラグのない `CancellationError`、SPI イベントのエラーには既存の Core 規則が適用される。 [Phase 1 §3.4・§10.1](../phase1/DESIGN.md) · [U2 レビュー](../phase1/U2-review.md) · [PR-P2 の StoreSystem](../../Spikes/Phase2StoreProbe/Sources/Phase2StoreProbe/StoreSystem.swift)
@@ -331,6 +331,7 @@ U2.2〜U2.6 は 2026-12-06 にすべて決定済み。
 | 通常の `Store` の runtime issue | Phase 0 は `TestStore` の in-flight 報告を実測した。TCA の版と選択された manifest により `IssueReporting` の依存元が異なる。両版で reporter が通常の `Store` の報告経路を捕捉できることと、キャンセル・deinit 時に issue が出るかを T14 で確認する |
 | 再生時の入力分類 | 内部応答を含む具体トレースは `systemError(phase: .send)` になる。専用の `invalidTrace` 理由を追加する場合は、判定の優先順位と再生時の手数の意味も検討する |
 | 子 Task・依存・スナップショットの契約 | 任意の副作用や逃げた可変参照を動的に列挙できない。計測前の子 Task や共有の依存を見落とすと偽の観測・隔離が起こる。公開 API の型で防げる部分とコード監査が必要な部分を導入例に明記する |
+| 本体から逃げた非構造化 Task | 通常の探索で観測不能として検出されるのは、観測待ちの最中に送信口を使った場合に限る。隔離確認中に検出した使用は隔離報告に残る。`tearDown` が返った後の使用は報告に反映できない |
 | 時間と再現性 | 観測予算を使う経路はタイミング依存。同期 reducer が MainActor を占有し続ける場合は中断点がない。実環境の Effect 応答で反例が再現しない場合は、Phase 1 の縮小前再現の診断 U1 を確認し、実例を得てから結果 API の変更を検討する |
 | 対応環境と配布 | 1.26.2 の macOS 上のプローブは実測済み。下限 1.26.0 の解決・ビルド・同期 smoke は PR-TCA0 の T01・T15 で確認する。必須構成で動かなければ下限を上げるかユーザーに判断を求める。両版の manifest 選択と Swift 6.2 ツールチェーンとの互換性、macOS 14 / iOS 17 の配置先との両立、最小 OS 上での実行、新しい 1.x と Linux のアダプター対応は未検証。実リモートの枝刈りは T02、Xcode は T13、pin の再現性は T15 で確認する。Phase 1 の公開前の名称確認を引き継ぐ。 [Phase 1 再監査](../phase1/phase1-audit.md#残る事項) |
 

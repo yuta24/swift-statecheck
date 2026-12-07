@@ -95,6 +95,7 @@ public final class StoreSystem<State: ObservableState, Action: Sendable>: TestSy
             let unfinished = await tracker.waitForBodyExit(exit)
             var failures: [String] = []
             if !unfinished.isEmpty { failures.append("effectBodiesUnfinished: \(unfinished)") }
+            if tracker.effectSenderOutlivedBody { failures.append("effectSenderOutlivedBody") }
             if let dependencyFailure { failures.append(dependencyFailure) }
             return failures.isEmpty ? IsolationReport.isolated : .notConfirmed(reason: failures.joined(separator: "; "))
         }

@@ -48,6 +48,7 @@ final class EffectTracker {
     private(set) var permittedDeliveries = 0
     private(set) var reducerArrivals = 0
     private(set) var cancellationRequestedIDs: [Int]?
+    private(set) var effectSenderOutlivedBody = false
 
     var isOpen: Bool { diagnostic == nil }
     var pendingIDs: [Int] { bodies.keys.sorted() }
@@ -87,11 +88,12 @@ final class EffectTracker {
     }
 
     func permitDelivery(from id: Int? = nil, isExternal: () -> Bool) -> Bool {
-        guard isOpen, !Task.isCancelled else { return false }
         if let id, bodies[id] != .running {
+            effectSenderOutlivedBody = true
             stopDelivery(reason: "invalidEffectSender")
             return false
         }
+        guard isOpen, !Task.isCancelled else { return false }
         guard !isExternal() else {
             stopDelivery(reason: "externalActionFromEffect")
             return false

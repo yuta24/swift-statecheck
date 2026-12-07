@@ -26,6 +26,7 @@ final class StoreTrialProbe<State: ObservableState & Equatable, Action: Sendable
     private(set) var boundaryHints: [BoundaryResult] = []
     private(set) var ends: [TrialEnd] = []
     private(set) var isolations: [IsolationReport] = []
+    var beforeTearDown: (() -> Void)?
 
     init(store: StoreSystem<State, Action>, mapSendError: @escaping (any Error) -> any Error = { $0 }) {
         self.store = store
@@ -56,6 +57,7 @@ final class StoreTrialProbe<State: ObservableState & Equatable, Action: Sendable
 
     func tearDown(_ end: TrialEnd) async -> IsolationReport {
         ends.append(end)
+        beforeTearDown?()
         let isolation = await store.tearDown(end)
         isolations.append(isolation)
         return isolation
