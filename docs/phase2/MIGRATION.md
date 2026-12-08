@@ -25,7 +25,7 @@ targets: [
 ]
 ```
 
-The [example manifest](../../Examples/TCAAdoption/Package.swift) opts in through a local path so it tests the checkout it ships with.
+The [example manifest](../../Examples/TCAAdoption/Package.swift) opts in through a local path so it tests the checkout it ships with. When using the Xcode 27.2 toolchain, you can run this consumer configuration with `xcrun swift test`. The Xcode 27.2 `xcodebuild` help lists no package-trait option. In an Xcode project, declare the trait in a local Swift package's `Package.swift`, give one of its targets product dependencies on the StateCheck products, and link the test target to that package's product (§9). Direct trait selection in the Xcode GUI remains unverified.
 
 ## 2. Share the transition
 
@@ -190,7 +190,11 @@ Diagnostics such as `unsupportedEffect`, `longLivedEffect`, and `externalActionF
 
 ## 9. Verified configurations
 
-TCA 1.26.0 and 1.26.2 both build and pass the example's two tests on macOS 27.2.1 (arm64) with Xcode 27.2 and Swift 6.4.2. The macOS deployment target is `arm64-apple-macosx14.0`. Both versions also build the tests for `arm64-apple-ios17.0-simulator` with the iPhoneSimulator 27.2 SDK. Passing `--triple arm64-apple-ios17.0-simulator` directly leads to an availability error in PerceptionCore's `SwiftUI/Bindable.swift`. Use `--triple arm64-apple-ios-simulator` so each dependency retains its own deployment target and the example still targets iOS 17. The iOS verification here covers compilation.
+TCA 1.26.0 and 1.26.2 both build and pass the example's two tests on macOS 27.2.1 (arm64) with Xcode 27.2 and Swift 6.4.2. The macOS target triple is `arm64-apple-macosx14.0` (deployment target macOS 14). With the iPhoneSimulator 27.2 SDK, both versions build using `--triple arm64-apple-ios-simulator`. This keeps each dependency's own deployment target and produces example tests for `arm64-apple-ios17.0-simulator`. Passing the versioned triple directly leads to an availability error in PerceptionCore's `SwiftUI/Bindable.swift`. The iOS verification here covers compilation.
+
+Temporary Xcode 27.2 projects resolved StateCheck from a local Git snapshot (a `file://` URL) tagged `0.0.1` and passed `xcodebuild test` on macOS and on an iPhone 18 Pro Simulator running iOS 27.2, with TCA 1.26.0 and 1.26.2. A project whose test target links `StateCheckCore` and `StateCheckTesting` as its only StateCheck products needs no trait. For the adapter, a local Swift package declares `traits: [.defaults, "TCA"]` in its `Package.swift`, and one of its targets depends on `StateCheckCore`, `StateCheckTesting`, and `StateCheckTCA`. The project's test target links that package's product, and the tests import `StateCheckTCA` directly, without a re-export. Selecting the trait in Xcode's package dependency UI was not tested.
+
+In the macOS project that uses the local Swift package, with TCA 1.26.2 and a shared scheme whose test target is parallelizable, two Swift Testing tests ran in parallel by default. With `xcodebuild test -parallel-testing-enabled NO`, they ran serially.
 
 For either lockfile, the checkout root must be named `swift-statecheck` because SwiftPM uses that directory name as the local dependency's identity. Run the example from that directory using its checked-in lockfile.
 

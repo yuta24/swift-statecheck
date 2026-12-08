@@ -90,7 +90,7 @@ T02 の bare Git fixture と生成した利用側 manifest は、PR-TCA0 の外�
 - **Feature（製品側）。** T11 スパイクの `SearchFeature` の State・Action・共有遷移・`SearchClient` を出発点にする（Spikes/Phase2T11Migration/Sources/MigrationFeature/SearchFeature.swift）。ただし、スパイクのバグ版 `.buggyStaleResponse` は古い応答を適用するバグで（同ファイル:5、:70）、B → A の応答順が必要になる。Phase 2 は各手の本体が終わるまで待つので、この順序は探索で作れない。stale response のデモは Phase 3 の範囲（DESIGN:30）なので、`expectViolation` の例には使えない。
 - **バグ版。** `SearchClient` はクエリから決まる固定の結果を返す。Effect が内部応答を送り、正常版は結果を置き換え、バグ版は前の結果に追記する（J7、§6.4）。仕様 `search.results-match-applied-query` は「`appliedQuery` に対応する結果だけが表示される」。検索を 1 手ずつ完了させ、異なるクエリの短い反例を検出する（縮小後の手数と入力列は要確認）。正常版とバグ版は `CartExample` の `CartVariant` と同様に列挙型で切り替える（CartExample.swift:33）。
 - **テストターゲット。** 外部述語、`ActionGenerator`（状態ごとに有効な検索語）、`Specification`、毎回新しい `StoreSystem` を返すファクトリ（`wrapAsync` で包んだ検索依存と `declareAllDependenciesWrapped()`）、`expectNoViolations`（正常版）、`expectViolation(of:)`（バグ版。縮小後の手数を検査する）を置く。`configuration:` で観測予算を明示する例を 1 つ含め、§5 の案内をコンパイルで確かめる（StateCheckTesting.swift:24、:54）。
-- **スニペット。** Swift ソースは `// snippet:begin <name>` / `// snippet:end <name>` で囲む。README とガイドは既存 README と同じ `<!-- snippet: <name> -->` / `<!-- /snippet: <name> -->` の対を使い、開始マーカーの直後の行から `swift` のコードフェンスを開き、閉じフェンスの直後の行に終了マーカーを置く（README.md:64–65、:120–121）。既存の抽出は開始マーカーより後の最初の `swift` フェンスを文書の末尾まで探す（ExampleTests.swift:75–82）。T17 は `(name, docPath, sourcePath)` でリポジトリ相対の文書とソースを読み、同名の終了マーカーまでに抽出範囲を限定する。両マーカーとフェンスの位置を検査し、欠落や位置の誤りがあれば文書パスと名前付きで失敗させる。既存 5 件には `README.md` を渡す。`AcceptanceTests` はテキストを照合するため、trait 無効でも実行できる。ガイドの `.merge` や ID 取消は出典（スパイクのファイルと行）を添えた「抜粋」と明記し、T17 の対象外とする。
+- **スニペット。** Swift ソースは `// snippet:begin <name>` / `// snippet:end <name>` で囲む。README とガイドは既存 README と同じ `<!-- snippet: <name> -->` / `<!-- /snippet: <name> -->` の対を使い、開始マーカーの直後の行から `swift` のコードフェンスを開き、閉じフェンスの直後の行に終了マーカーを置く（基点 `ff47666` の README.md:64–65、:120–121）。3a の変更前は、開始マーカーより後の最初の `swift` フェンスを文書の末尾まで探していた。T17 は `(name, docPath, sourcePath)` でリポジトリ相対の文書とソースを読み、同名の終了マーカーまでに抽出範囲を限定する。両マーカーとフェンスの位置を検査し、欠落や位置の誤りがあれば文書パスと名前付きで失敗させる。既存 5 件には `README.md` を渡す。`AcceptanceTests` はテキストを照合するため、trait 無効でも実行できる。ガイドの `.merge` や ID 取消は出典（スパイクのファイルと行）を添えた「抜粋」と明記し、T17 の対象外とする。
 
 ## 4. 受け入れ
 
@@ -108,7 +108,7 @@ T02 の bare Git fixture と生成した利用側 manifest は、PR-TCA0 の外�
 
 ### 4.2 T02 — local Git と HTTPS からの導入（3b）
 
-J1 で HTTPS の実施方法と利用の承認が確定してから 3b に着手する（§6.2、§6.3）。T02 合格には `file://`・HTTPS 両方の検証結果が必要。
+当初案では、J1 で HTTPS の実施方法と利用の承認が確定してから 3b に着手し（§6.2、§6.3）、T02 合格に `file://`・HTTPS 両方の検証結果を求めていた。2026-12-08 のユーザー決定で HTTPS を省略し、現行の判定は `file://` の結果だけで行う（§6.3）。以下の手順のうち HTTPS に関する部分は当初案として残す。
 
 1. **スナップショット。** 3a の検証対象コミットを `git archive` で展開し、一時領域の新しいリポジトリにコミットする。両リポジトリで未使用の通常の semver タグ（例 `0.0.1`）を付け、bare リポジトリに clone する。J1 (b) の場合は、着手承認後に `origin` のリモートタグを照会して候補が未使用であることを確かめる（§7.3）。コミットの作者には汎用の名前とアドレス（例 `statecheck-t02` / `t02@example.invalid`）を `-c` で渡す。J1 で承認された HTTPS 用のリポジトリにも同じスナップショットのコミットとタグを置く。元の SHA、スナップショットの tree hash、タグの revision を対応づけて記録する。
 2. **利用側（一時領域にヒアドキュメントで生成）。**
@@ -117,7 +117,7 @@ J1 で HTTPS の実施方法と利用の承認が確定してから 3b に着手
    | --- | --- | --- | --- |
    | `CoreOnlyConsumer` | tools-version 6.1、`traits:` なし、product は `StateCheckCore` だけ | `import StateCheckCore` だけを使い、`ReducerSystem` で 1 手の `explore` を実行して判定を出力する | 解決・ビルド・実行が終了コード 0。`Package.resolved` の pin はスナップショットの 1 件だけで、タグの revision と一致する。`show-dependencies --format json` でその依存の子は空。`checkouts/` にも TCA・`swift-issue-reporting`・`xctest-dynamic-overlay` がない。ビルド成果物に `StateCheckTCA*` と `ComposableArchitecture*` がない。解決ログに TCA の fetch がない。 |
    | `TCAConsumer` | tools-version 6.1、`traits: [.defaults, "TCA"]`、TCA を直接依存に持つ | §3.3 の Feature とテストソースを複製する | 1.26.0・1.26.2 の各固定版で `test` が合格する。pin の期待件数はそれぞれ 16 件・15 件（スナップショットの Git pin 1 件を加算。実測は要確認）。その 1 件の revision をタグと照合し、残りの pin の identity・version・revision を PR-TCA2 の同版の pin 集合と照合する（§7.3）。 |
-   | 負例 A | 合格した `TCAConsumer` から `traits:` だけを外す | 同上 | 解決が成功した上で `build --build-tests` が失敗し、`StoreSystem` など trait が公開する API の欠落を示すコンパイラー診断が出ること。trait 無効では空のアダプターモジュールが生成される（DESIGN:84）。診断の正確な文字列は要確認（例 `cannot find 'StoreSystem' in scope`）。直接依存の TCA の fetch は許容し、アダプター経由の推移依存が増えないことを pin で比べる。 |
+   | 負例 A | 合格した `TCAConsumer` から `traits:` だけを外す | 同上 | 解決が成功した上で `build --build-tests` が失敗し、`StoreSystem` など trait が公開する API の欠落を示すコンパイラー診断が出ること。trait 無効では空のアダプターモジュールが生成される（DESIGN:84）。実測の診断は `cannot find type 'StoreSystem' in scope`（§6.4）。直接依存の TCA の fetch は許容し、アダプター経由の推移依存が増えないことを pin で比べる。 |
    | 負例 B（任意） | trait はあるが `StateCheckTCA` の product を宣言しない | 同上 | `no such module 'StateCheckTCA'` 系の診断になるかを記録する（推測）。 |
 
 3. **転送方式。** 同じ利用側を `file://<bare>` と `https://…`（J1）の両方で、それぞれ新しい scratch・cache・config・security を使って解決・ビルドする。両方式で Core 専用の実行と、TCA 有効側の両版の `test` を行う。解決ログ、グラフ、pin、checkout、成果物、実行結果を方式間で比較し、スナップショットの URL と J1 による identity の違いを記録した上で、合否が一致することを確認する。Phase 0 で未検証だったリモート URL での枝刈り（package-traits.md:181）と、trait 無効のときに import した場合の診断（同:183）に答える。
@@ -127,6 +127,8 @@ pin の基準は PR-TCA2 §5.2 のルート検証の 15 件／14 件（1.26.0／
 
 ### 4.3 T13 — Xcode GUI と `xcodebuild`（3b）
 
+2026-12-08 のユーザー決定で GUI の操作を省略した（§6.3）。現行の判定は、X1・X3 を生成したプロジェクトの `xcodebuild` で行い、StateCheck は `file://` のスナップショットの URL で参照する。X2 は未確認として記録する。以下の GUI 手順は当初案として残す。
+
 1. **プロジェクト。** Xcode 27.2 で最小の macOS アプリ（または framework）と、その Unit Test ターゲットを持つ `.xcodeproj` と共有スキームを作る。既存の TCA プロジェクトに相当させるため、TCA をプロジェクトの直接依存として exact 1.26.2 で追加する（1.26.0 の構成も作る）。iOS 17 の配置先も同じプロジェクトのターゲットか、別の構成で用意する（どちらにするかは実装時に決めて記録する）。
 2. **構成。**
 
@@ -134,7 +136,7 @@ pin の基準は PR-TCA2 §5.2 のルート検証の 15 件／14 件（1.26.0／
    | --- | --- | --- |
    | X1 Core 専用 | GUI の Add Package Dependencies で URL（T02 の HTTPS、J1）を追加し、テストターゲットに `StateCheckCore`・`StateCheckTesting` を選ぶ | `xcodebuild -resolvePackageDependencies` と `xcodebuild test` が合格する。プロジェクトの `Package.resolved` と `-clonedSourcePackagesDirPath` に、TCA 以外でアダプター由来の追加 pin がない（TCA 自体はプロジェクトの直接依存なので現れる）。X1 だけは TCA を直接依存から外した対照も作り、T02 の Core 専用と同じく TCA が現れないことを確認する。 |
    | X2 GUI で trait を指定 | Xcode 27.2 の GUI に trait を指定する UI があるかを確かめる。あれば `TCA` を有効にし、`StateCheckTCA` を選ぶ | `project.pbxproj` の `XCRemoteSwiftPackageReference` に trait が保存されるかを記録する（要確認）。`xcodebuild test` で T11 のテストソースが合格する。 |
-   | X3 SwiftPM 利用側を経由 | X2 が成立しない場合。プロジェクト内にローカルパッケージを置き、その `Package.swift` に `traits: [.defaults, "TCA"]` の依存を宣言する。テストターゲットはこのパッケージの product にリンクする | 同上。テストターゲットから `StateCheckTCA` を直接 import できるか、ローカルパッケージ側での再エクスポートが要るかを記録する（要確認）。 |
+   | X3 SwiftPM 利用側を経由 | X2 が成立しない場合（当初案。現行では X2 を省略して実施する）。プロジェクト内にローカルパッケージを置き、その `Package.swift` に `traits: [.defaults, "TCA"]` の依存を宣言する。テストターゲットはこのパッケージの product にリンクする | 同上。テストターゲットから `StateCheckTCA` を直接 import できるか、ローカルパッケージ側での再エクスポートが要るかを記録する（要確認）。 |
 
 3. **`xcodebuild`。** 構成ごとに `-clonedSourcePackagesDirPath` と `-derivedDataPath` を分ける。`-resolvePackageDependencies` → `test -destination 'platform=macOS'` → iOS Simulator の destination の順に実行する。2 回目以降は `-disableAutomaticPackageResolution` を付ける（存在は `xcodebuild -help` で確かめ、なければ記録する）。`xcodebuild -help` に trait の専用オプションがないことを再確認する（DESIGN:176）。Simulator 実行の成否と OS を §6.4 に記録する。CoreSimulatorService に接続できない場合は診断を保存し、Simulator 実行を未確認と記録する（PR-TCA1.md:307、phase1-audit.md:268）。
 4. **記録。** 成功した手順と、再現できた制約（GUI に trait の UI がない、`pbxproj` に保存されないなど）。スクリーンショットを撮るか、手順を文章で記録する。GUI 操作の担当は J6。
@@ -169,7 +171,7 @@ PR-TCA2b の X73 では、並列実行の TSan で既存の T03・T10 が壁時�
 
 ### 6.2 停止条件
 
-3b の着手には、J1 で HTTPS を実施するリポジトリ、公開範囲、必要な認証、作成・push・タグ操作の承認が確定していることが必要。J1 が未決か HTTPS の見送りなら、3b は保留、T02 は未達と記録する。着手後に HTTPS 検証が成立しなければ、その時点の証跡を残して 3b を止める。両方式の結果がそろうまで T02 と 3b の受け入れは未達とし、PR の受け入れ記録に残す。
+3b の着手には、J1 で HTTPS を実施するリポジトリ、公開範囲、必要な認証、作成・push・タグ操作の承認が確定していることが必要。J1 が未決か HTTPS の見送りなら、3b は保留、T02 は未達と記録する。着手後に HTTPS 検証が成立しなければ、その時点の証跡を残して 3b を止める。両方式の結果がそろうまで T02 と 3b の受け入れは未達とし、PR の受け入れ記録に残す。ここまでは当初案の条件。2026-12-08 のユーザー決定で HTTPS を省略したため、現行では `file://` の結果がそろえば T02 と 3b の受け入れを判定できる（§6.3）。
 
 次の場合は、該当する実装を止める。最小の再現、両版の結果、選択肢を §6.4 に残し、判断を求める。
 
@@ -190,22 +192,35 @@ PR-TCA2b の X73 では、並列実行の TSan で既存の T03・T10 が壁時�
 | J6 | T13 の GUI 操作の担当と `.xcodeproj` の扱い | GUI は (a) ユーザーが操作して手順を記録する、(b) computer use で操作して結果を確認する。再現用 `.xcodeproj` は一時領域で生成するか `Examples/` にコミットする。後者ならプロジェクトを再利用でき、`pbxproj` の保守が増える。 | **GUI は (a)、`.xcodeproj` は一時領域**。操作手順と結果を §6.4 に残す。 |
 | M5 | ルートの検証手順を README に載せるか | (a) macOS の `xcrun swift build --build-tests` / `xcrun swift test` を案内する。TCA 有効時の `--traits TCA` の扱い（DESIGN §2.2）と、ルートを直接開く Xcode の経路は未検証であることも記す。利用側向けの T13 手順と見分けられる。(b) 掲載を見送り、DESIGN:176 との差と理由を §6.4 に残す。 | **(a)**。DESIGN:176 の要件を満たし、ルートで検証済みの手順が README から分かる。 |
 
+2026-12-07 のユーザー決定。J1 は (a) の一時 **private** GitHub リポジトリを作成し、検証後に削除する。J6 はユーザーが GUI を操作し、`.xcodeproj` は一時領域に生成する。M5 は (a) を採用し、ルートの macOS 検証手順を README に載せる。
+
+2026-12-08 のユーザー決定。HTTPS の検証（J1）と GUI の操作（J6）を省略する。理由は次の 3 つ。
+
+- 本体リポジトリを同日 public にしたので、private URL の認証を確かめる必要がなくなった。
+- trait、製品、pin の挙動は `file://` で確認した結果を採用する。方式間の比較は行っていない。
+- GitHub の HTTPS から SwiftPM で取り込む経路は、TCA の取得で毎回使われている。
+
+T02 と T13 は `file://` のスナップショットで判定する。GUI に trait を指定する UI があるか（X2）は未確認のまま残す。
+
 ### 6.4 実装時の記録欄
 
 確定事項と、実装時に記録する内容。
 
 | # | 確定事項 | 実装時に記録する内容 |
 | --- | --- | --- |
+| J1 | 2026-12-08 のユーザー決定で HTTPS の検証を省略した（§6.3）。 | 一時 GitHub リポジトリの作成・push・削除は行っていない。 |
 | J2 | 利用者向けの例を `Examples/TCAAdoption/` に置き、`StateCheckTCA` はテストターゲットだけに導入する。製品はコマンド型をネイティブ `Effect` に変換する。Feature でも `asEffect()` を使う導入方法はガイドで差分を示す。 | 実際のパッケージ・ターゲットの構成とコマンド変換の差分。 |
 | J4 | T17 を一時コピーで実行する全ジョブ（CI の `macos`・`linux-integration`・`macos-tca`、Stability の `tca-repeat`）のコピーに `Examples/` とガイドを含める（§2）。利用側パッケージの strict テストは `macos-tca` の両版で実行し、30 分のジョブ上限（ci.yml:150）に収まらなければ別ジョブで実行する。 | 対象ジョブでの T17 の結果、利用側パッケージの両版の結果、所要時間の増分、strict テストを配置したジョブ。 |
 | J5 | ローカルの `git tag --list` は空。公開版が決まるまで README の `branch: "main"` を維持し、アダプターを含む公開版向けの `from:` 宣言例も README に掲載する。 | README に記載した指定方法と例。 |
+| J6 | `.xcodeproj` は一時領域に生成する。GUI の操作は 2026-12-08 のユーザー決定で省略した（§6.3）。 | X1 と X3 は生成したプロジェクトを `xcodebuild` で検証した。X2（GUI での trait 指定）は未確認。 |
 | J7 | バグ版は Effect の内部応答で検索結果を前の結果に追記する（§3.3）。 | 仕様 ID、検出結果、反例の手数と外部列、縮小前後の差分。 |
+| M5 | macOS のルート検証手順を README に載せる。 | 既定構成と `--traits TCA` のビルド・テストを掲載。ルートを Xcode で直接開く検証とルートの `xcodebuild test` は未実施。 |
 
 | 担当 | 結果 | 記録項目 |
 | --- | --- | --- |
 | 3a | X92 で実装。J3 は英語（2026-12-07、ユーザー決定）。 | 下の 3a 実装記録を参照。 |
-| 3b | 着手条件の判定と実装結果を記入 | J1 の決定と承認範囲、J6 の結論。元の SHA、スナップショットの tree hash、タグの revision。転送方式（`file://`・HTTPS）ごとの解決ログ、グラフ、pin 件数・revision・版別の比較結果、checkout、成果物、実行結果と T02 の合否。HTTPS を延期した場合は 3b 保留・T02 未達（§6.2）。負例 A の最初の診断と照合結果、負例 B を実行した場合はその最初の診断。Xcode・Swift・SDK・OS の版。X1–X3 の成否、`pbxproj` での trait の保存、`xcodebuild` の各コマンドの終了コードと pin、iOS Simulator の OS と実行の成否。README に反映した手順・制約と J5 の記載内容。 |
-| 3a・3b | 実装後に記入 | M5 の結論と、見送りの場合は DESIGN:176 との差と理由。ほかの DESIGN との差（§4.1 のバグ版、T13 の制約など）、判断者と理由、Phase 3 への申し送り。 |
+| 3b | X100 で部分実装し、SHA-1 移行後に再検証した。T02 と T13 は `file://` で合格。HTTPS と GUI は省略（§6.3）。 | 下の 3b 実装記録を参照。 |
+| 3a・3b | M5 は掲載。 | DESIGN:176 に対応するルートの検証手順は README に掲載。バグ版と Phase 3 への申し送りは 3a 記録、Xcode の確認範囲は 3b 記録を参照。 |
 
 #### 3a 実装記録（X92、2026-12-07）
 
@@ -226,6 +241,28 @@ PR-TCA2b の X73 では、並列実行の TSan で既存の T03・T10 が壁時�
 - T17 は 3 構成すべてで `Suite ExampleSnippetTests passed`。README の `cart-model`、`cart-specification`、`cart-actions`、`cart-tests`、`cart-replay`、`tca-trial-factory`、ガイドの `tca-trial-factory`、`tca-search-specification` の各引数が合格。無効側の一時コピーで終了マーカー欠落とフェンス位置不正を再現し、各文書パスと名前を含む失敗を確認した。
 - J4 の CI `macos`・`linux-integration`・`macos-tca` と Stability `tca-repeat` のコピーに例とガイドを追加。新しい strict ステップは `macos-tca` の両版に配置し、ステップ本体のローカル実行は 1.26.0 が 120.827 秒、1.26.2 が 113.824 秒で合格。基点 CI の各ジョブは 4 分 10 秒と 4 分 16 秒。変更後の GitHub Actions の実行・所要時間は未確認。
 - X92 の証跡は `$SCRATCH/x92/` に保存した。版ごとの `t11-<版>/ios.log` に版付き指定の失敗、`t11-<版>/ios-unversioned.log` に版なし指定の成功、`t11-<版>/ios-{target,deployment}.txt` に実 triple と最小 OS がある。反例の計測は `trace.sh` が生成した `t11-<版>/trace.log`、警告集計は共通の `warnings.txt`、ルートの検出一覧と実行結果は `off-tests.txt`・`off-test.log` と `<版>/{tests.txt,test.log}`、CI ステップの計時は `workflow-<版>/artifact/adoption-test.log` を参照。
+
+#### 3b 実装記録（X100 2026-12-07、再検証 2026-12-08）
+
+- 検証元は 3a の `ee90edebf7d169f96f3f03a4d5a2afd570c8aa9e`（旧 `453d67b196d643b8357d45564250101be8fa3260bd0ab8ae2a5dabc8912c8171`）。X100 の隔離コピーで、既定構成と TCA 1.26.0・1.26.2 のルート build/test、T17 の 10 ケースは全構成で合格した。
+- X100 時点のリポジトリは SHA-256 で、SwiftPM 6.4.2 が `malformedResponse("unexpected tree entry ...")` で Git 依存を解決できなかった（[SHA-1 移行の記録](../../sha1-migration.md)）。X100 の T13 は、Codex の sandbox が manifest の実行（`sandbox_apply: Operation not permitted`）とテストの起動（`testmanagerd` の `error 159`）を止めた。どちらも製品側の問題ではない。以下は SHA-1 への移行後に sandbox の外で再検証した結果。
+- **スナップショット。** 検証元を `git archive` で展開し、親のない SHA-1 コミット `54df3685023633d1ea1a4e70c6ad333de5b8798a` に軽量タグ `0.0.1` を付けて一時 bare リポジトリに置いた。tree `c8375832650b9a8d8c065c8a9317ceec8b77a4f5` は検証元と一致する。
+- **T02（`file://`）。** すべて合格。
+  - Core 専用は pin 1 件（スナップショットのみ）で、`CoreOnlyConsumer verdict=passed`。取得物・成果物・解決ログに TCA もアダプターも現れない。
+  - TCA 有効側は 1.26.0 が pin 16 件、1.26.2 が 15 件。例の 2 テストが両版で合格した。TCA 以下の pin は X73 の版別 lockfile と一致し、checkout の HEAD は pin と一致した。
+  - 負例 A（1.26.2、trait なし）はビルドが終了コード 1。最初の診断は `SearchFeatureStateCheckTests.swift:29:6: error: cannot find type 'StoreSystem' in scope`。有効側と pin の差はない。
+  - HTTPS は省略した（§6.3）。方式間の比較、任意の負例 B、tools-version 6.0 の対照は未実施。
+- **T13（`xcodebuild`）。** macOS 27.2.1（26B131、arm64）、Xcode 27.2（27B52）、Swift 6.4.2。生成した `.xcodeproj`（framework と Unit Test、配置先 macOS 14 / iOS 17）から、スナップショットを `file://` の URL で参照した。
+  - X1（Core 専用、対照と TCA 直接依存の 2 版）：resolve、macOS test、iOS Simulator test がすべて終了コード 0。1 テストが合格した。pin は対照が 1 件（スナップショットのみ）、1.26.2 が 15 件、1.26.0 が 16 件。スナップショットの 1 件を除いた 14 件／15 件は、X73 の版別 lockfile と identity・version・revision まで一致する。
+  - X3（`traits: [.defaults, "TCA"]` を宣言したローカル SwiftPM パッケージ経由、2 版）：同じく全段階が終了コード 0 で、4 テストが合格した。テストファイルの `import StateCheckTCA` は再エクスポートなしで通る。pin は X1 と同じ件数で一致した。
+  - iOS は iPhone 18 Pro（iOS 27.2）の Simulator で実行した。
+  - X2（GUI での trait 指定）と、X1 の GUI 操作は省略した（§6.3）。
+- **Xcode での直列化。** X3 1.26.2 の macOS で、2 テストが互いを最大 2 秒待つプローブを比べた。
+  - 既定の実行では、同じ PID の 2 テストが `first arrivals=2`・`second arrivals=2` を出力し、0.000 秒と 0.032 秒で合格した。2 つの本体が重なっており、並行に実行された。出力は標準ログにはなく、`macos.xcresult` に残っていた。比較した構成は、X3・TCA 1.26.2・macOS の共有スキーム（`parallelizable="YES"`）。
+  - `-parallel-testing-enabled NO` では、スイートが 2.019 秒かかった。出力は同じ PID で `first arrivals=1`、`second arrivals=2` で、直列に実行された。
+  - この対照の iOS 側は、検証機のディスク満杯で失敗した（`No space left on device`）。判定には使っていない。
+- **検証用スクリプトの修正。** 生成したプロジェクトに Debug の標準設定（`ONLY_ACTIVE_ARCH=YES` など）がなく、テストターゲットだけが全アーキテクチャを `-O` でビルドして、パッケージのモジュールを見つけられなかった。生成器を直して再実行した。T02 の負例 A の照合は、SwiftPM の色付き出力を除いてから行うように直した。
+- 証跡と生成スクリプトは `$SCRATCH/x100/`（`t02/sha1/`、`t13/sha1-file2/`、`tools/`）。
 
 ## 7. 検証コマンド
 
@@ -286,13 +323,15 @@ lockfile を作り直すとき（3a の初回と版の更新時）は、新し�
 
 ### 7.3 T02 — local Git と HTTPS（3b）
 
+2026-12-08 のユーザー決定で HTTPS を省略したため（§6.3）、現行の再現では `FILE_URL` の側だけを実行する。以下の本文のうち、`T02_HTTPS_URL` の設定、HTTPS 側の実行、方式間の比較は当初案で、現行では行わない。
+
 §6.2 の着手条件を満たしてから実行する。J1 で承認された HTTPS URL を `T02_HTTPS_URL` に設定する。一時リポジトリの作成とタグの転送は承認範囲に従い、両方式で同じタグが同じコミットを指すことを確認してから利用側を解決する。
 
 J1 (b) を選んだ場合は、タグを作る前に承認済みの `origin` を持つルートのチェックアウトで `git ls-remote --tags origin "refs/tags/<候補タグ>"` を実行し、候補タグの実名を入れて照会する。終了コード 0 かつ出力が空の候補を `T02_TAG` に指定する。同名タグがあれば別の候補を確認し、照会が失敗した場合は未使用を確認できるまでタグ操作を保留する。
 
 ```bash
-HTTPS_URL="${T02_HTTPS_URL:?J1 で承認された HTTPS URL が必要}"
-[[ "$HTTPS_URL" == https://* ]] || { printf '%s\n' 'T02 requires an HTTPS URL' >&2; exit 1; }
+HTTPS_URL="${T02_HTTPS_URL:-}"  # 2026-12-08 以降は空のまま（HTTPS を省略。§6.3）
+[[ -z "$HTTPS_URL" || "$HTTPS_URL" == https://* ]] || { printf '%s\n' 'T02 requires an HTTPS URL' >&2; exit 1; }
 T02="$CHECK/t02"
 SNAP="$T02/snapshot"
 TAG="${T02_TAG:-0.0.1}"
@@ -326,17 +365,17 @@ run_consumer() {  # $1 領域 $2 利用側ディレクトリ $3 TCA の版（Cor
 
 - Core 専用。`run_consumer` の後に `spm … run --only-use-versions-from-resolved-file CoreOnlyConsumer`。pin と checkout は選んだ URL のスナップショット 1 件で、pin の revision はタグと一致し、グラフのスナップショットの子は `[]`。PR-TCA2.md:281–283 と同じ `find` で、TCA・reporter・`StateCheckTCA*` の成果物が 0 件。`resolve.log` に `swift-composable-architecture` の文字列がないこと。
 - TCA opt-in。両方式のそれぞれで `run_consumer … <版>` に続き `spm … test --only-use-versions-from-resolved-file` を 1.26.0・1.26.2 の両方で実行し、合格行を残す。各 lockfile で総数 16 件／15 件と、スナップショットの identity に該当する pin が 1 件（version はタグ、revision はスナップショットのコミット）であることを確認する。比較から除くのはこの 1 件（通常は `identity == "swift-statecheck"`）。残った pin の `{identity, state}` を identity 順に並べ、PR-TCA2b の検証成果物 X73 の同版 lockfile と比較する。X73 の lockfile を参照できない場合は、同じ `{identity, state}` の集合を確認済みの T11 スパイクの同版 lockfile を比較元に使い、そのパスを記録する。差分があれば §6.2 に従う。
-- 負例 A。合格した構成を対照に、trait 指定だけを外した新しい領域で解決を成功させてから `build --build-tests` の非 0 を確認する。最初のコンパイラー診断を `negative-A.txt` に保存し、対象 API の欠落を示す実測の部分文字列（要確認。例 `cannot find 'StoreSystem'`）を `grep -F` で照合する。解決エラーや別のコンパイルエラーは負例の合格条件を満たさない。B も実行する場合は別に `negative-B.txt` に診断を残す。
+- 負例 A。合格した構成を対照に、trait 指定だけを外した新しい領域で解決を成功させてから `build --build-tests` の非 0 を確認する。最初のコンパイラー診断を `negative-A.txt` に保存し、対象 API の欠落を示す実測の部分文字列（実測は `cannot find type 'StoreSystem' in scope`。§6.4）を `grep -F` で照合する。解決エラーや別のコンパイルエラーは負例の合格条件を満たさない。B も実行する場合は別に `negative-B.txt` に診断を残す。
 - 方式間の比較。`file://` と HTTPS の `graph.json`・`Package.resolved`（`location` と `originHash` を除く）・`checkouts.txt` を比較する。J1 で別名を使う場合は、スナップショットに対応する URL・identity・checkout 名の差を記録して正規化する。残りの差を記録し、解決ログ、グラフ、pin、checkout、成果物、実行結果から §4.2 の合否を確認する。
 
 ### 7.4 T13 — `xcodebuild`（3b）
 
 ```bash
 xcodebuild -version
-xcodebuild -help > "$CHECK/xcodebuild-help.txt"
+xcodebuild -help > "$CHECK/xcodebuild-help.txt" 2>&1   # Xcode 27.2 は標準エラーに出力する
 grep -Ei 'trait' "$CHECK/xcodebuild-help.txt" || true
 grep -E 'disableAutomaticPackageResolution|onlyUsePackageVersionsFromResolvedFile|parallel-testing-enabled' "$CHECK/xcodebuild-help.txt"
-for config in X1 X2 X3; do   # 成立した構成だけ
+for config in ${T13_CONFIGS:-X1 X3}; do   # 現行は X1 と X3（X2 は省略。§6.3）
   X="$CHECK/t13-$config"
   P="${T13_PROJECT_DIR:?}/$config/HostApp.xcodeproj"
   xcodebuild -project "$P" -scheme HostApp -resolvePackageDependencies \
@@ -346,22 +385,34 @@ for config in X1 X2 X3; do   # 成立した構成だけ
   grep -n -A8 'XCRemoteSwiftPackageReference' "$P/project.pbxproj" > "$X.package-refs.txt"
   xcodebuild test -project "$P" -scheme HostApp -destination 'platform=macOS' \
     -clonedSourcePackagesDirPath "$X/spm" -derivedDataPath "$X/dd" -disableAutomaticPackageResolution \
-    2>&1 | tee "$X.test-macos.log"
+    -resultBundlePath "$X.macos.xcresult" 2>&1 | tee "$X.test-macos.log"
   xcodebuild test -project "$P" -scheme HostApp \
     -destination "platform=iOS Simulator,name=${SIM_NAME:?},OS=${SIM_OS:?}" \
     -clonedSourcePackagesDirPath "$X/spm" -derivedDataPath "$X/dd" -disableAutomaticPackageResolution \
     2>&1 | tee "$X.test-ios.log" || echo "ios-exit=$?" >> "$X.status"
 done
+# 直列化：X3 の既定の実行と -parallel-testing-enabled NO の実行で、プローブの出力を比べる
+if [[ " ${T13_CONFIGS:-X1 X3} " == *" X3 "* ]]; then
+X="$CHECK/t13-X3-serial"
+P="${T13_PROJECT_DIR:?}/X3/HostApp.xcodeproj"
+xcodebuild test -project "$P" -scheme HostApp -destination 'platform=macOS' \
+  -clonedSourcePackagesDirPath "$CHECK/t13-X3/spm" -derivedDataPath "$X/dd" -disableAutomaticPackageResolution \
+  -parallel-testing-enabled NO -resultBundlePath "$X.macos.xcresult" 2>&1 | tee "$X.test-macos.log"
+for bundle in "$CHECK/t13-X3.macos.xcresult" "$X.macos.xcresult"; do
+  xcrun xcresulttool get log --type action --path "$bundle" |
+    grep -o 'T13_PARALLEL_PROBE [a-z]* arrivals=[0-9]* pid=[0-9]*' | sort -u
+done
+fi
 ```
 
-`HostApp`、スキーム名、構成のディレクトリは実装に合わせる。iOS Simulator が使えない場合は最初の診断を保存し、T13 の Simulator 実行を未確認と記録する（§4.3、§6.4）。§5 の Xcode での直列化は、X2 か X3 で `-parallel-testing-enabled NO` を付けた実行と付けない実行のログを比べて確かめる。
+`HostApp`、スキーム名、構成のディレクトリは実装に合わせる。iOS Simulator が使えない場合は最初の診断を保存し、T13 の Simulator 実行を未確認と記録する（§4.3、§6.4）。§5 の Xcode での直列化は、X3 で `-parallel-testing-enabled NO` を付けた実行と付けない実行を比べて確かめる。既定の実行ではプローブの出力が標準ログに出ないので、上のように結果バンドルから取り出す。並行なら両テストが `arrivals=2`、直列なら最初のテストが `arrivals=1` になる（3b 記録）。
 
 ## 8. レビューで見ること
 
 - README からガイドと例に迷わずたどれるか。README の短い例とガイドのスニペットが T17 で例のソースと照合されているか。抜粋には出典があるか。
 - §4 の対応表と合成・ID 取消の扱いが、T11 結論表と FINDINGS の記述（未走行の経路、`reportIssue` の差、`IdentifiedAction` の制約）を言い過ぎずに写しているか。
 - 例が通常の公開 API だけを使い、試行ごとに新しい Store と依存を作り、依存の隔離を宣言しているか。バグ版が Phase 2 の 1 手ずつ完了する探索で検出され、縮小した反例の値が §6.4 と一致するか。
-- T02 で、Core 専用利用側の pin・checkout・成果物・解決ログのどれにも TCA が現れず、TCA 有効側の両版の `test` と pin の比較が通ることを `file://` と HTTPS の両方で示しているか。負例 A が期待するコンパイラー診断で失敗しているか。外部操作が J1 の承認の範囲内か。
+- T02 で、Core 専用利用側の pin・checkout・成果物・解決ログのどれにも TCA が現れず、TCA 有効側の両版の `test` と pin の比較が通ることを `file://` と HTTPS の両方で示しているか（2026-12-08 以降は `file://` のみ。§6.3）。負例 A が期待するコンパイラー診断で失敗しているか。外部操作が J1 の承認の範囲内か。
 - T13 で、README の手順と制約が実測と一致しているか。iOS Simulator での実行結果と確認できた範囲が記録されているか。
 - 観測予算の案内が PR-TCA2 の実測（並列 TSan で予算切れ、直列で合格）と一致し、予算で直らない観測不能との見分け方を示しているか。
 - 製品ソース、ルート manifest、公開 API に差分がないか。両版と trait 無効側の回帰が合格しているか。

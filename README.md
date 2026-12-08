@@ -46,15 +46,19 @@ Enable the `TCA` trait on the package dependency and add the `StateCheckTCA` pro
 .product(name: "StateCheckTCA", package: "swift-statecheck")
 ```
 
-When using a published release that includes the adapter, set `stateCheckVersion` to that StateCheck version.
+When using a published release that includes the adapter, substitute its version for `<StateCheck release version>`. Declare the version at the top level of `Package.swift` and add the package entry to `dependencies`.
 
 ```swift
+let stateCheckVersion: Version = "<StateCheck release version>"
+
 .package(url: "https://github.com/yuta24/swift-statecheck",
          from: stateCheckVersion,
          traits: [.defaults, "TCA"])
 ```
 
 Use a fresh `StoreSystem` in each trial factory. Give it an `@ObservableState` value, an external-action predicate, dependency configuration, and a shared reducer that returns `StoreEffect`. If the reducer has no dependency side effects, call `scope.declareNoDependencies()` in `configureDependencies`. Otherwise, create trial-local dependencies, wrap each operation with `wrap` or `wrapAsync`, and declare `scope.declareAllDependenciesWrapped()` once every path is covered. In an async operation, call `scope.checkOpen()` after suspension before writing state or invoking a callback.
+
+For a SwiftPM consumer using Xcode 27.2, put the trait in the consumer's `Package.swift` and run the tests with `xcrun swift test`. For an Xcode project, add a local Swift package to the project. In its `Package.swift`, declare the StateCheck dependency with `traits: [.defaults, "TCA"]` and give one of its targets product dependencies on `StateCheckCore`, `StateCheckTesting`, and `StateCheckTCA`. Link the Xcode test target to that package's product. The test files can then import `StateCheckTCA` directly. This setup passed `xcodebuild test` on macOS and on an iOS 27.2 Simulator, resolving StateCheck from a local Git snapshot tagged `0.0.1`. Selecting the trait in Xcode's package dependency UI is unverified.
 
 Trials observe `.none`, internal `.send` on the main queue, and finite `.run` bodies that await their work directly. For `Scope`, `ifLet`, and `forEach`, route the selected child transitions in the trial's root reducer and map their effects to parent actions. Effect composition such as `.merge` or `.concatenate`, ID cancellation such as `.cancellable` or `.cancel(id:)`, and long-lived effects are unobservable in a trial. Create the native effects inside a lazy `.unobserved` factory. In particular, `.cancel(id:)` cancels when the effect is created. See the [migration guide](docs/phase2/MIGRATION.md) for the supported forms and migration details.
 
@@ -112,9 +116,28 @@ struct SearchFeatureStateCheckTests {
 
 The default observation budget is two seconds of wall-clock time, including time waiting for MainActor. Under load, `notQuiescent(observationBudgetExceeded)` can report `isTimingDependent == true` (`timingDependent` in JSON). Adapter detail can include `effectBodiesPending, unfinishedEffectIDs=[…]` or a specific diagnosis in place of `effectBodiesPending`. Core and redacted output can omit detail.
 
-With Swift 6.4.2, `swift test` runs Swift Testing tests in parallel and XCTest tests serially by default. `--parallel` enables parallel execution for both frameworks, and `--no-parallel` runs both serially. Use `swift test --no-parallel` under Thread Sanitizer or on busy runners. Swift Testing's `@Suite(.serialized)` serializes tests within that suite only. Run the StateCheck tests in a separate process, for example by selecting their own test target in a separate invocation, to isolate them from other suites.
+With Swift 6.4.2, `swift test` runs Swift Testing tests in parallel and XCTest tests serially by default. `--parallel` enables parallel execution for both frameworks, and `--no-parallel` runs both serially. Use `swift test --no-parallel` under Thread Sanitizer or on busy runners. In the macOS verification of an Xcode project that enables the trait through a local Swift package, `xcodebuild test -parallel-testing-enabled NO` ran Swift Testing tests serially. Swift Testing's `@Suite(.serialized)` serializes tests within that suite only. Run the StateCheck tests in a separate process, for example by selecting their own test target in a separate invocation, to isolate them from other suites.
 
 Pass the example's `configuration:` to `expectNoViolations`, `expectViolation`, or `explore` to change the budget. Give `replay(..., observationBudget:)` the same budget when replaying a trace. Diagnostics such as `unsupportedEffect`, `longLivedEffect`, and `externalActionFromEffect` require migration changes. A short or zero budget can help identify these branches. Unobservable boundaries can wait for the full budget, and teardown has a separate, fixed two-second limit for confirming isolation.
+
+## Verify the repository on macOS
+
+Run these commands from the repository root using the selected Xcode toolchain.
+
+```sh
+xcrun swift build --build-tests
+xcrun swift test
+```
+
+To verify the adapter too, enable `TCA` for both commands. The skipped test checks the default, Core-only dependency graph and runs in the first configuration above.
+
+```sh
+xcrun swift build --build-tests --traits TCA
+xcrun swift test --traits TCA --no-parallel \
+  --skip 'CoreDependencyTests.*packageHasNoExternalDependencies'
+```
+
+Opening the repository root in Xcode and running its tests with `xcodebuild` are unverified. For a consumer package, see the [migration guide](docs/phase2/MIGRATION.md).
 
 ## Quick start
 
