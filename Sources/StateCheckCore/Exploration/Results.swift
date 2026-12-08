@@ -186,7 +186,7 @@ public struct ReplayResult<State, Action> {
     public var verdict: Verdict
     /// Steps in the input (trace steps, or choice-sequence steps).
     public var inputStepCount: Int
-    /// Steps whose `send` was called (a step that threw counts as sent).
+    /// Actions sent and simulation events applied. An attempt that threw counts as a step.
     public var sentStepCount: Int
     /// Steps followed by an observed boundary. The initial boundary is not counted.
     public var observedStepCount: Int

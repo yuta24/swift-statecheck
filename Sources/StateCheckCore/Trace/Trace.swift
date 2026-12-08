@@ -6,30 +6,28 @@ import Foundation
 
 // MARK: - Concrete trace and codecs (DESIGN.md §5)
 
-/// One executed step. Phase 1 steps are always actions. Phase 3 adds event steps through a
-/// Core-owned, typed event description; `action` stays as the accessor for action steps.
+/// One executed action or simulation event.
 public struct TraceStep<Action> {
     public var kind: TraceStepKind
     /// The action of an action step; `nil` for other step kinds.
     public var action: Action?
     /// Name of the `ActionKind` that produced the step; `nil` when replayed from a trace.
     public var kindName: String?
-    @_spi(SimulationProbe)
-    public private(set) var simulationEvent: SimulationProbeEvent?
+    /// The event of a simulation step.
+    public private(set) var event: SimulationEvent?
 
     public init(action: Action, kindName: String? = nil) {
         self.kind = .action
         self.action = action
         self.kindName = kindName
-        self.simulationEvent = nil
+        self.event = nil
     }
 
-    @_spi(SimulationProbe)
-    public init(simulationEvent: SimulationProbeEvent) {
-        self.kind = .simulationCompletion
+    public init(event: SimulationEvent) {
+        self.kind = event.stepKind
         self.action = nil
         self.kindName = nil
-        self.simulationEvent = simulationEvent
+        self.event = event
     }
 }
 
@@ -41,8 +39,13 @@ public struct TraceStepKind: RawRepresentable, Sendable, Hashable, Codable {
     public var rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
     public static let action = TraceStepKind(rawValue: "action")
-    @_spi(SimulationProbe)
-    public static let simulationCompletion = Self(rawValue: "simulationProbe.complete")
+    public static let dependencyCompletion = Self(rawValue: "dependencyCompletion")
+    public static let advanceTime = Self(rawValue: "advanceTime")
+    public static let timerWake = Self(rawValue: "timerWake")
+
+    var isSimulationEvent: Bool {
+        self == .dependencyCompletion || self == .advanceTime || self == .timerWake
+    }
 }
 
 /// A concrete, seed-free sequence of steps plus the outcome it is expected to reproduce.
@@ -337,6 +340,7 @@ public struct TraceEncodingFailure: Error, Sendable, Hashable {
         public var rawValue: String
         public init(rawValue: String) { self.rawValue = rawValue }
         public static let unsupportedActionEncoding = Code(rawValue: "unsupportedActionEncoding")
+        public static let unsupportedStepKind = Code(rawValue: "unsupportedStepKind")
         public static let nonFiniteNumber = Code(rawValue: "nonFiniteNumber")
         public static let codecThrew = Code(rawValue: "codecThrew")
     }

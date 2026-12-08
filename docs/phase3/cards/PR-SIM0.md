@@ -1,16 +1,16 @@
 # PR-SIM0 — Simulation の Core 接続面
 
-設計の基点は `2715068`。本カードは実装前の指示書。§6.3 には X126 で実行した試作の範囲を記す。 [Phase 3 DESIGN.md §6](../DESIGN.md#6-pr-分割)
+設計の基点は `2715068`。本カードは実装前の指示書。§6.3・§6.4 に X126・X128 で実行した試作の範囲を記す。 [Phase 3 DESIGN.md §6](../DESIGN.md#6-pr-分割)
 
 ## 1. 目的と範囲
 
-Core が所有する Simulation の能力、値型、境界メタデータと、具象トレースのメモリ内再生を公開する。旧 SPI の `SimulationEventSystem` を**同じ変更で**同名の公開プロトコルに置き換え、別ターゲットの conformer から通常の import で使えることを示す。試行の作成時に探索単位の隔離診断の通知先を渡す接続点も設ける。U3.1 の明示ラベル、U3.4 / D1 の配置先を継承する。完了条件は T01・T03・T04 のうち §5 の範囲。 [Phase 3 DESIGN.md §3・§7.1](../DESIGN.md#3-公開-api-案) · [Phase 1 DESIGN.md:1113–1120](../../phase1/DESIGN.md#L1113-L1120) · [旧接続カード](../../phase1/cards/PR-P3.md)
+Core が所有する Simulation の能力、値型、境界メタデータと、具象トレースのメモリ内再生を公開する。旧 SPI の `SimulationEventSystem` を**同じ変更で**同名の公開プロトコルに置き換え、別ターゲットの conformer から通常の import で使えることを示す。試行の作成時に探索単位の隔離診断の通知先を渡す接続点も設ける。U3.1 の明示ラベル、U3.4 / D1 の配置先を継承する。完了条件は T01・T03・T04・T12（v1 writer の拒否）のうち §5 の範囲。 [Phase 3 DESIGN.md §3・§7.1](../DESIGN.md#3-公開-api-案) · [Phase 1 DESIGN.md:1113–1120](../../phase1/DESIGN.md#L1113-L1120) · [旧接続カード](../../phase1/cards/PR-P3.md)
 
 後続カードの前提を次のように置く。SIM1 が依存ランタイム・実 Task 照合・`start(execution:operation:)`・配送ゲート・実際の終了後通知を実装する。SIM2 が仮想 Clock と期限キューを実装する。SIM3 が生成・探索・縮小、探索・縮小の停止判定と探索結果への隔離診断の集約を実装する。SIM4a / b が v2 文書と公開の JSON replay、実際の入力照合モデルを実装する。TCA 側の接続は SIM6。 [Phase 3 DESIGN.md §6](../DESIGN.md#6-pr-分割)
 
 ## 2. 所有ファイル
 
-パスはリポジトリルート相対。旧 SPI を残さず、通常 API に依存する fixture と回帰テストまで一緒に切り替える。 [現行 SPI](../../../Sources/StateCheckCore/Simulation/SimulationProbeSPI.swift) · [現行プローブ](../../../Sources/StateCheckSimulationProbe/SimulationProbe.swift)
+パスはリポジトリルート相対。旧 SPI を残さず、通常 API に依存する fixture と回帰テストまで一緒に切り替える。 [旧 SPI（基点 `3f16da8`）](https://github.com/yuta24/swift-statecheck/blob/3f16da8526a437ad9dc62cb3573a4b5701534bfe/Sources/StateCheckCore/Simulation/SimulationProbeSPI.swift) · [プローブ](../../../Sources/StateCheckSimulationProbe/SimulationProbe.swift)
 
 | 操作 | ファイル | 内容 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Core が所有する Simulation の能力、値型、境界メタデータと、
 | 削除 | `Sources/StateCheckCore/Simulation/SimulationProbeSPI.swift` | 試作用の型・関数・SPI を削除。 |
 | 変更 | `Sources/StateCheckSimulationProbe/SimulationProbe.swift`、`Tests/StateCheckSimulationProbeTests/SimulationProbeTests.swift` | 通常 import の conformer と外部モジュールからの回帰。Swift Task 照合の既存ファイル `TaskIdentity.swift` と非 product ターゲットは SIM5 まで利用する。 |
 | 追加 | `Tests/StateCheckSimulationProbeTests/SimulationFactoryContextTests.swift` | パッケージ内の別モジュールから factory スコープと隔離通知の所有元を検査。 |
-| 追加 | `Tests/StateCheckCoreTests/SimulationTrialFactoryContextTests.swift` | `@testable import StateCheckCore` で内部の `runTrial(plan:specification:isolationHandle:makeSystem:)` を直接実行し、Core 側の factory 配線を検査。 |
+| 追加 | `Tests/StateCheckCoreTests/SimulationTrialFactoryContextTests.swift` | `@testable import StateCheckCore` で内部の `runTrial(plan:specification:isolationHandle:makeSystem:)`（既定引数を省いた呼び出し形）を直接実行し、Core 側の factory 配線を検査。 |
 | 変更 | `Tests/StateCheckCoreTests/SendCancellationTests.swift`、`Tests/StateCheckCoreTests/TraceWireTests.swift` | 3入口の Action 送信中取消の回帰と、v1 writer のイベント拒否。 |
 
 `Package.swift`、`StateCheckTesting`、`StateCheckTCA`、v1 のスキーマとゴールデンの変更は完了条件に含めない。テスト用の利用側 Swift ファイル、API 抽出結果、ビルドは検証領域に作る。 [Package.swift:7–34](../../../Package.swift#L7-L34) · [Package.swift:39–55](../../../Package.swift#L39-L55)
@@ -173,7 +173,7 @@ public protocol SimulationEventSystem<State, Action>: TestSystem {
 
 ```
 
-`terminalSimulationDiagnostic` に既定実装は設けない。終端診断を持たない fixture は `var terminalSimulationDiagnostic: SimulationTerminalDiagnostic? { nil }` を明示する。アダプターで要件の実装を忘れればコンパイル時に検出できる。
+`terminalSimulationDiagnostic` に既定実装は設けない。終端診断を持たない fixture は `var terminalSimulationDiagnostic: SimulationTerminalDiagnostic? { nil }` を明示する。アダプターで要件の実装を忘れればコンパイル時に検出できる。境界が観測不能な間、`awaitBoundary(budget:)` は新しい通知か予算切れまで中断する。確定済みの終端診断は即時通知でき、取消は既存の規則に従う。
 
 アダプターは保留要求・タイマーを `SimulationEventID` の昇順に返す。結果候補は ID の UTF-8 バイト順。ID の重複や同一 endpoint 内の結果 ID の重複がないことはアダプターの契約。ラベル比較は Swift の `String` の等価性を使い、同値と見なされるラベルを別候補にしない。最新発行 ID は実際の発行順の情報で、ID のソートから推測しない。読み取りは副作用なし。SIM1 / 2 の実ランタイムに先立ち、同期 fixture でこの形を使う。 [Phase 3 DESIGN.md §3.1](../DESIGN.md#31-dependency保留イベント探索入口)
 
@@ -221,9 +221,9 @@ public func replay<System: SimulationEventSystem>(
 
 1. 現行 `validateReplayConfiguration(specification:actions:nil,observationBudget:)` を先に呼ぶ。次に期待値を検査し、手数が負または入力手数より大きい場合と、違反期待値に仕様 ID がない場合は `malformedDocument`（位置なし）。新入口にだけ適用する。入力手数は常に `simulationTrace.steps.count`。
 2. factory より前に全ステップを入力順で検査する。`action` は `action != nil`・`event == nil`。イベントは対応する `kind`・`event != nil`・`action == nil`・`kindName == nil`。既知種別で型・フィールドが矛盾したら `malformedDocument`、未知種別なら `unknownStepKind`。位置はゼロ始まり。検査失敗は `invalidReplayResult` を使い、送信・観測とも0件、factory は呼ばない。
-3. 正常な入力は `runReplay` の `.simulationReplay(trace)` に渡す。既存の `runTrial`、期待値比較、結果集計と `tearDown` を再利用する。入力 mode を見て Simulation の型付き能力を取得し、通常入口では conformer であっても Simulation の観測・適用を有効にしない。初期妥当性確認後、境界の再判定・状態 snapshot・`simulationBoundary()`・仕様評価を同じ MainActor の同期区間に置く。最後に観測したメタデータを次の手の照合に使う。
-4. Action は元の `send` を呼び、既存 replay と同じく記録上の `kindName` は `nil` にする。ユーザー入力か内部入力かはアダプターの `send` の契約。イベントは C2（取消・期限）→ 下表の照合 → 1件の記録と適用 → 次の境界観測。C2 から同期の `applySimulationEvent` まで `await` を挟まない。既存の `performStep` の async クロージャに同期の適用を包むだけではこの条件を表現できない。Action 経路と共用できる記録処理を使い、イベント用の同期適用とその後の await を分ける。
-5. 照合不一致では `sentStepCount` と `observedStepCount` を増やさない。適用が throw した場合は送信・coverage に1件、観測は増やさず、`systemError(.send)` と当該位置を残す。イベントの `CancellationError` を Action 送信中の特例に含めない。同期 C3 の再判定が `notQuiescent` のとき、現在値の `terminalSimulationDiagnostic` を先に扱う。固定の `notQuiescent` または `systemError` を保持し、古い `awaitBoundary` のヒントで上書きしない。診断が `.systemError(error)` なら、Core が最初の観測では `.makeSystem`、手の後では `.send` と位置を付ける。どちらの固定診断でも `tearDown` に渡す `TrialEnd.reason` は verdict に対応する `.notQuiescent` または `.systemError`。`interruptedOperation` は `.awaitBoundary(stepCount: steps.count)`、`lastObservedStepCount` は直前に観測した境界の手数（初期境界に未到達なら `nil`）を保持する。固定診断がない場合は C3 の期限と中断の優先規則を引き継ぐ。Simulation で再待機が必要なら、残予算を渡して `awaitBoundary` の次の通知を待つ。同期保証に `Task.yield()` の反復を使わない。
+3. 正常な入力は `runReplay` の `.simulationReplay(trace)` に渡す。既存の `runTrial`、期待値比較、結果集計と `tearDown` を再利用する。内部 Runner では `maxSteps` で入力の前方を実行し、上限で入力が残れば `.maxSteps` で終了する。公開入口では入力全手を上限とする。入力 mode を見て Simulation の型付き能力を取得し、通常入口では conformer であっても Simulation の観測・適用を有効にしない。初期妥当性確認後、境界の再判定・状態 snapshot・`simulationBoundary()`・仕様評価を同じ MainActor の同期区間に置く。最後に観測したメタデータを次の手の照合に使う。
+4. Action は元の `send` を呼び、既存 replay と同じく記録上の `kindName` は `nil` にする。ユーザー入力か内部入力かはアダプターの `send` の契約。イベントは C2（取消・期限）→ 下表の照合 → 1件の記録と適用 → 次の境界観測。C2 から同期の `applySimulationEvent` まで `await` を挟まない。既存の `performStep` の async クロージャに同期の適用を包むだけではこの条件を表現できない。Action 経路と共用できる記録処理を使い、イベント用の同期適用とその後の await を分ける。同期保証に `Task.yield()` を使わない（C3 の再待機前に公平性のための1回の譲渡は可）。
+5. 照合不一致では `sentStepCount` と `observedStepCount` を増やさない。適用が throw した場合は送信・coverage に1件、観測は増やさず、`systemError(.send)` と当該位置を残す。イベントの `CancellationError` を Action 送信中の特例に含めない。同期 C3 の再判定が `notQuiescent` のとき、現在値の `terminalSimulationDiagnostic` を先に扱う。固定の `notQuiescent` または `systemError` を保持し、古い `awaitBoundary` のヒントで上書きしない。診断が `.systemError(error)` なら、Core が最初の観測では `.makeSystem`、手の後では `.send` と位置を付ける。どちらの固定診断でも `tearDown` に渡す `TrialEnd.reason` は verdict に対応する `.notQuiescent` または `.systemError`。`interruptedOperation` は `.awaitBoundary(stepCount: steps.count)`、`lastObservedStepCount` は直前に観測した境界の手数（初期境界に未到達なら `nil`）を保持する。固定診断がない場合は C3 の期限と中断の優先規則を引き継ぐ。Simulation で再待機が必要なら、残予算を渡して `awaitBoundary` の次の通知を待ち、現在の境界を再判定する。
 
 比較を行うのは Core。成功・失敗の型付き実値を握るのはアダプター。照合の順は次の表で、現行 `probe.eventMismatch` は削除する。各名前は Core の `InvalidTraceReason.Code` の同名 static 定数と raw value にする。
 
@@ -238,7 +238,7 @@ public func replay<System: SimulationEventSystem>(
 
 通常の `replay(_:)` はイベント種別を `unknownStepKind` で拒否する。`TraceStep.kind` と `action` は既存どおり mutable なので、イベント生成後に Action 形に書き換えたステップも、`event != nil` なら `malformedDocument` で拒否する。v1 の trace / result writer（埋め込み trace を含む）は新しい3種の `kind` または `event != nil` を持つトレースを `TraceEncodingFailure.Code.unsupportedStepKind` と最初の該当位置で拒否する。先行する Action の codec を実行する前に検査する。現行 writer は Action がなければ kind だけの v1 ステップを書けるため、公開イベントを通すと再生不能な文書ができる。既存 reader と Action だけの v1 出力は維持する。
 
-[Replay.swift:30–46](../../../Sources/StateCheckCore/Replay/Replay.swift#L30-L46) · [ReplayRunner.swift:3–101](../../../Sources/StateCheckCore/Replay/ReplayRunner.swift#L3-L101) · [TrialRunner.swift:229–252](../../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L229-L252) · [TrialRunner.swift:322–424](../../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L322-L424) · [DocumentWriter.swift:48–53](../../../Sources/StateCheckCore/Output/DocumentWriter.swift#L48-L53) · [DocumentWriter.swift:107–119](../../../Sources/StateCheckCore/Output/DocumentWriter.swift#L107-L119) · [Phase 3 DESIGN.md §4.3](../DESIGN.md#43-版拒否理由再生手数)
+[Replay.swift:30–46](../../../Sources/StateCheckCore/Replay/Replay.swift#L30-L46) · [ReplayRunner.swift:3–101](../../../Sources/StateCheckCore/Replay/ReplayRunner.swift#L3-L101) · [TrialRunner.swift:221–255](../../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L221-L255) · [TrialRunner.swift:354–441](../../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L354-L441) · [DocumentWriter.swift:48–53](../../../Sources/StateCheckCore/Output/DocumentWriter.swift#L48-L53) · [DocumentWriter.swift:107–119](../../../Sources/StateCheckCore/Output/DocumentWriter.swift#L107-L119) · [Phase 3 DESIGN.md §4.3](../DESIGN.md#43-版拒否理由再生手数)
 
 ### 3.3 隔離通知を factory に渡すパッケージ内 API
 
@@ -289,7 +289,7 @@ package enum SimulationFactoryContext {
 ```
 
 - open な `Access` を TaskLocal に入れ、正常帰還・throw・取消で factory が抜けた時に同期で `handle = nil` にする。単に TaskLocal の値を復元するだけでは、factory 内で作った子 Task が古い値を継承して後から取得できる。`defer` で共有の受け渡し口も閉じる。factory 内で適法に取得済みのハンドルは、以後の依存呼び出しの通知に使える。
-- factory 外では探索通知ハンドルを取得できない。すべての `runTrial` 経路で isolationHandle の値を明示的に束縛する。現行の Action 専用の探索・縮小・replay と Simulation の具象 replay は既定の `nil` を渡す。外側の factory に通知ハンドルがあっても内側では `nil` を見て、戻ったら外側を復元する。ハンドルなしでもランタイムを構築できる。閉鎖後に新しい依存が呼ばれたら取り消し、探索水準の通知は行わない。試行内の `tearDown` の隔離報告は通常どおり扱う。
+- factory 外では探索通知ハンドルを取得できない。すべての `runTrial` 経路で isolationHandle の値を明示的に束縛する。現行の Action 専用の探索・縮小・replay と Simulation の具象 replay は既定の `nil` を渡す。内側の試行の実行と `tearDown` は `nil` のスコープで囲む。外側の factory に通知ハンドルがあっても、内側の replay の factory・送信・観測・`tearDown` からは取得できず、戻ると外側を復元する。ハンドルなしでもランタイムを構築できる。閉鎖後に新しい依存が呼ばれたら取り消し、探索水準の通知は行わない。試行内の `tearDown` の隔離報告は通常どおり扱う。
 - `@testable` の内部テストで非 nil と既定 nil の `runTrial` を実行し、factory への配線と C1・入力検査の短絡を検証する。別モジュールのテスト用 factory と偽の2受信口では、同じ試行 ID で別探索の通知先を検査する。通知先は現在の TaskLocal ではなくハンドルの所有元。実探索の `trialID` 採番、遅延診断による次試行・縮小停止と v2 への出力は後続カードで通す。 [Phase 3 DESIGN.md §3.1・§3.3](../DESIGN.md#31-dependency保留イベント探索入口)
 
 ## 4. SPI の移行手順
@@ -300,7 +300,7 @@ package enum SimulationFactoryContext {
 4. `SendCancellationTests.swift` の import を `@testable import StateCheckCore` に変える。`SimulationSendSystem` は時刻 `.zero` で空の `SimulationBoundary` を返し、同期の `applySimulationEvent` で予期しないイベントを記録し、`terminalSimulationDiagnostic` は明示的に `nil` を返す。具象 Action、choices、`simulationTrace:` の3引数ケースを保つ。これを見落とすと Core テストターゲットがコンパイルできない。
 5. `rg -n 'SimulationProbeSPI|@_spi\(SimulationProbe\)|SimulationProbeEvent|SimulationProbeExploration|simulationExplore|simulationCompletion|availableSimulationEvents|\bsimulationEvent\b|probe\.eventMismatch' Sources Tests` の該当が0件になることを確認する。非 product の manifest と既存の可用性対照は保持。
 
-[SimulationProbeTests.swift](../../../Tests/StateCheckSimulationProbeTests/SimulationProbeTests.swift) · [SendCancellationTests.swift:70–110](../../../Tests/StateCheckCoreTests/SendCancellationTests.swift#L70-L110) · [SendCancellationTests.swift:150–161](../../../Tests/StateCheckCoreTests/SendCancellationTests.swift#L150-L161)
+[SimulationProbeTests.swift](../../../Tests/StateCheckSimulationProbeTests/SimulationProbeTests.swift) · [SendCancellationTests.swift:70–110](../../../Tests/StateCheckCoreTests/SendCancellationTests.swift#L70-L110) · [SendCancellationTests.swift:150–164](../../../Tests/StateCheckCoreTests/SendCancellationTests.swift#L150-L164)
 
 ## 5. 受け入れと担当の境界
 
@@ -310,9 +310,9 @@ package enum SimulationFactoryContext {
 | T03.a 混在する trace | 固定の `.start(7) → completion` で外部 `send` は1回、イベント適用は1回、`sentStepCount = observedStepCount = 2`、`tearDown = 1`。各手で before / after の保留・最新発行情報、イベント手の `action == nil` と Action 形式 Contract の `notApplicable`、初期 Invariant と評価順を比較する。`advanceTime → timerWake` のメモリ内 trace も同期 fixture で実行する。内部応答を具象 Action に偽装した入力は fixture の `send` が状態を変える前に拒否する。通常の Action 専用 replay では Simulation メタデータを読まない。 | seed 付き候補選択・生成と coverage は SIM3、実 Task の応答配送は SIM1、仮想時計による実際の解除は SIM2、TCA は SIM6。 |
 | T04.a factory 前 | 未知 kind、既知の kind とイベント種別の混在、欠けた payload、不正な期待値をそれぞれ作る。理由・位置、factory 0、手数0・実行0を確認する。設定不正は入力の検査より先に型付きで throw。旧 Action 入口は正常なイベントを `unknownStepKind` として拒否。 | JSON の schema / codec / envelope の事前検査は SIM4a。 |
 | T04.b C2 と照合 | `start` の直後に ID、endpoint、方式・プロファイル、トークン、結果種別 / ID / 版、時刻を個別に1項目変えて表の理由を得る。2項目不正の組を1件加え、表で先の理由を確認。タイマーの ID・期限・未到達、進行先の飛び越しと到達済み待機も反例にする。どの不一致手も適用なしで後続未実行、送信・観測は従前の prefix、`tearDown = 1`。不一致の直前の観測で探索 Task を取消すと C2 が先に効く。適用自体が throw した手では送信だけ増える。 | 実依存、別プロセスと発行時入力モデルは SIM4b。 |
-| T03 / T04 の終端回帰 | 最新状態の固定診断が `notQuiescent` のとき、後続 snapshot と評価は0。予算0でも現行の時間切れ理由に置き換えない。古い通知だけなら現在値を使う。初期 / 適用後の `.systemError` を `.makeSystem` / `.send` に分類する。初期境界と、初期観測済みの1手目の後で固定診断を返す例を作る。各例で `tearDown = 1`、`TrialEnd.reason` は固定診断に対応し、`interruptedOperation` はそれぞれ `.awaitBoundary(stepCount: 0)` / `.awaitBoundary(stepCount: 1)`、`lastObservedStepCount` は `nil` / `0` と比較する。既存の Action 送信中取消の3ケースは、送信2・観測1・終了1を維持する。 | T09 のランタイム自身の拒否・隔離は SIM1、候補停止は SIM5。 |
+| T03 / T04 の終端回帰 | 最新状態の固定診断が `notQuiescent` のとき、後続 snapshot と評価は0。予算0でも現行の時間切れ理由に置き換えない。古い通知だけなら現在値を使う。初期 / 適用後の `.systemError` を `.makeSystem` / `.send` に分類する。初期境界と、初期観測済みの1手目の後で固定診断を返す例を作る。各例で `tearDown = 1`、`TrialEnd.reason` は固定診断に対応し、`interruptedOperation` はそれぞれ `.awaitBoundary(stepCount: 0)` / `.awaitBoundary(stepCount: 1)`、`lastObservedStepCount` は `nil` / `0` と比較する。即時に返る古い通知の回帰では、再待機前の譲渡でキューに載った MainActor の作業が進み、次の再判定で観測できることを確認する。既存の Action 送信中取消の3ケースは、送信2・観測1・終了1を維持する。 | T09 のランタイム自身の拒否・隔離は SIM1、候補停止は SIM5。 |
 | 接続の回帰 | `SimulationFactoryContextTests` で factory 内でのみ取得、正常終了・throw・取消後に遅れて継承した子からは取得不可。取得済みのハンドルは別 scope の同じ試行 ID から呼んでも元の受信口だけに通知。factory 外と public replay の factory 内はハンドルなしで構築可能。replay を外側の scope から呼んでも通知先は `nil`、戻ったら外側は復元。拒否された具象 trace から factory 呼び出しは0回。 | 本物の依存が終了後に `CancellationError` を返すことと T14 の探索停止は SIM1 / SIM3 / SIM5。 |
-| 接続の回帰（内部 Runner） | `SimulationTrialFactoryContextTests` は `@testable import StateCheckCore` で、固定 `TrialPlan` と偽の通知先を使い内部 `runTrial` を呼ぶ。(a) 非 nil のハンドルを factory 内で `===` で確認し、正常帰還後は外側の scope が復元される。(b) C1 の期限切れと事前取消で factory 0・通知 0。(c) `invalidInput` が拒否する不正な具象 trace で factory 0・通知 0。(d) factory が throw した後に子 Task のゲートを開け、継承した scope から新規取得できない。既定の nil を渡した内側の試行も外側のハンドルを見ない。 | 実探索が試行 ID を採番して渡し、診断で停止する検証は SIM3 / SIM5。 |
+| 接続の回帰（内部 Runner） | `SimulationTrialFactoryContextTests` は `@testable import StateCheckCore` で、固定 `TrialPlan` と偽の通知先を使い内部 `runTrial` を呼ぶ。(a) 非 nil のハンドルを factory 内で `===` で確認し、正常帰還後は外側の scope が復元される。(b) C1 の期限切れと事前取消で factory 0・通知 0。(c) `invalidInput` が拒否する不正な具象 trace で factory 0・通知 0。(d) 子 Task が factory 中に同一ハンドルを取得したことを同期してから factory が throw する。終了後にゲートを開け、同じ子 Task から新規取得できないことを確認する。(e) 入れ子の replay では factory・送信・観測・`tearDown` で外側のハンドルを取得できない。(f) 内部の `maxSteps` を0・1・全手数に設定し、送信する前方の手と停止理由を照合する。通知 0 は SIM1 以降の回帰用の検査。 | 実探索が試行 ID を採番して渡し、診断で停止する検証は SIM3 / SIM5。 |
 | T12 の v1 出力の回帰 | 公開イベントを含む `Trace.document(codec:)` は `unsupportedStepKind` と位置を返す。先行 Action の codec は未実行。`@testable` の fixture で同じイベント入り trace を返す反例付き `ExplorationResult` を組み、`result.document(codec:stateCodec:)` でも埋め込み trace の同じ理由と位置で拒否する。Action だけの出力は既存ゴールデンに一致。 | v2 の書き出しと v1 の回帰継続は SIM4a。 |
 
 ## 6. 検証コマンド
@@ -392,7 +392,7 @@ spm "$CHECK/after-off" "$CHECK/after" package "${OFF[@]}" show-dependencies --fo
 python3 - "$CHECK/off-graph.json" <<'PY'
 import json, pathlib, sys
 graph = json.loads(pathlib.Path(sys.argv[1]).read_text())
-assert graph["dependencies"] == [] and not graph.get("traits")
+assert graph["dependencies"] == graph["traits"] == []
 PY
 spm "$CHECK/after-off" "$CHECK/after" build "${OFF[@]}" --build-tests
 spm "$CHECK/after-off" "$CHECK/after" test "${OFF[@]}" --skip-build list > "$CHECK/off-tests.txt"
@@ -408,7 +408,7 @@ no_tca_resolution "$CHECK/after/Package.resolved" "$CHECK/core-only" "$CHECK/aft
 spm "$CHECK/base-off" "$CHECK/base" build "${OFF[@]}" --build-tests
 ```
 
-macOS の有効セルは次を同じシェルで続ける。`packageHasNoExternalDependencies` は trait 無効専用の対照なので、有効セルでだけ除外する。TCA は今回の機能接続の対象外だが、import・型推論・公開 API の回帰を両版で確認する。pin 検査で版と checkout の revision を照合し、strict build/test の前後で lockfile を比較する。 [CI の pin 検査](../../../.github/workflows/ci.yml#L198-L209)
+macOS の有効セルは次を同じシェルで続ける。`packageHasNoExternalDependencies` は trait 無効専用の対照なので、有効セルでだけ除外する。TCA は今回の機能接続の対象外だが、import・型推論・公開 API の回帰を両版で確認する。pin 検査で版と checkout の revision を照合し、strict build/test の前後で lockfile を比較する。 [CI の pin 検査](../../../.github/workflows/ci.yml#L198-L210)
 
 ```bash
 for version in 1.26.0 1.26.2; do
@@ -445,7 +445,7 @@ PY
 done
 ```
 
-Linux は CI と同じ Ubuntu 24.04 の `swift:6.4.2-noble` コンテナで、共通セットアップの後に次のブロックを実行する。CI の native build system と既定 trait を使う。Core 単独セルで `StateCheckCoreTests`、統合セルで既定構成の全テストを実行する。統合セルの一覧と合格ログで Core 側の `SimulationTrialFactoryContextTests` とプローブ側の `SimulationProbeTests` / `SimulationFactoryContextTests` を確認する。Apple SDK の可用性・symbol graph と TCA 有効セルは macOS に限る。Linux を実行できない場合は未検証と記録する。SIM1 の Task 照合・待機ランタイムは担当外。 [CI の Linux セル](../../../.github/workflows/ci.yml#L72-L145)
+Linux は CI と同じ Ubuntu 24.04 の `swift:6.4.2-noble` コンテナで、次のブロックを実行する。manifest とテストの git 照合はホスト側で1回行う。コンテナ内では共通セットアップの変数の初期化と `copy_work` 以降の関数定義を使う。`copy_base` は Linux セルから呼ばれない。CI の native build system と既定 trait を使う。Core 単独セルで `StateCheckCoreTests`、統合セルで既定構成の全テストを実行する。統合セルの一覧と合格ログで Core 側の `SimulationTrialFactoryContextTests` とプローブ側の `SimulationProbeTests` / `SimulationFactoryContextTests` を確認する。Apple SDK の可用性・symbol graph と TCA 有効セルは macOS に限る。Linux を実行できない場合は未検証と記録する。SIM1 の Task 照合・待機ランタイムは担当外。 [CI の Linux セル](../../../.github/workflows/ci.yml#L71-L147)
 
 ```bash
 swift --version
@@ -614,7 +614,7 @@ macOS 27.2.1（arm64）、Xcode 27.2（27B52）、Apple Swift 6.4.2。`$SCRATCH/
 
 macOS 27.2.1（arm64）、Xcode 27.2（27B52）、Apple Swift 6.4.2。対象は `$SCRATCH/x128/trial/` の Core（基点 `2715068`）。X126 の factory scope を移し、既存の `runTrial` と `TrialExecution.run` に optional ハンドルを通した。trait 無効の `SimulationTrialFactorySpikeTests` は終了0、5件合格。同じ試作コピーで `--filter StateCheckCoreTests` を実行すると、この5件を含む251件が合格した。ログは `$SCRATCH/x128/logs/run-trial.log` と `$SCRATCH/x128/logs/trial-core-tests.log`。
 
-- `@testable import StateCheckCore` から内部入口を呼び、非 `nil` の同一性、入れ子の既定 `nil` と外側の復元を確認した。C1 の期限切れと事前取消では factory・通知とも0件。既存の Action 用具象 trace の未知 kind でも factory・通知とも0件。factory が throw した後でゲートを開け、継承した子 Task からハンドルが取得できないことを確認した。取消テストの子 Task からは `Sendable` の停止理由だけを返した。
+- `@testable import StateCheckCore` から内部入口を呼び、非 `nil` の同一性、入れ子の既定 `nil` と外側の復元を確認した。C1 の期限切れと事前取消では factory・通知とも0件。既存の Action 用具象 trace の未知 kind でも factory・通知とも0件。通知 0 は SIM1 以降の回帰用の検査。factory が throw した後でゲートを開け、継承した子 Task からハンドルが取得できないことを確認した。取消テストの子 Task からは `Sendable` の停止理由だけを返した。
 - 同じ通常 import の consumer を試作 Core と同じ package name（`trial`）で型検査すると終了0、外部名（`SIM0Consumer`）では終了1で `cannot find 'SimulationFactoryContext' in scope`。配備先指定は両方 macOS 14。
 - SIM0 の Simulation 用入力検査と public replay の配線、型付きイベント処理、v1 writer の変更、製品版の全検証セルは未実装・未検証。
 
@@ -632,7 +632,7 @@ macOS 27.2.1（arm64）、Xcode 27.2（27B52）、Apple Swift 6.4.2。対象は 
 
 ### 7.2 停止条件と要判断
 
-- `SimulationEvent` は MVP の3種を public enum に固定する。case の追加は利用者の網羅的な `switch` を壊すため破壊的変更として扱う。wire 上の `TraceStepKind` は未知の種別を扱える開いた集合を維持する。
+- `SimulationEvent` は public enum の case 3つに固定する（選択上の種類は成功・失敗を分けた4種）。case の追加は利用者の網羅的な `switch` を壊すため破壊的変更として扱う。wire 上の `TraceStepKind` は未知の種別を扱える開いた集合を維持する。
 - 新しい public API を使うために Package の最低 OS、既存 `TestSystem`、Action 専用シグネチャ、公開 enum の既存 case を変える必要が出た場合は、差分と再現コマンドを記録して設計を確認する。
 - 正常な既存 API graph に削除・変更がある、Action v1 ゴールデンに変化がある、C2 から同期適用まで中断点を除けない、または §5 の内部 Runner テストで factory 終了後の子 Task が新しくハンドルを取得できる場合は、実装で解消してから完了判定する。基点でも失敗する環境は同じ条件で対照を取り、結果を区別する。
 - 通知先の受け渡しは §3.3 を採用する。factory 引数への明示注入は分かりやすいが、公開シグネチャを増やす。アダプターのプロトコルに注入用メンバーを足すと型で入口は分かるが、構築中に作る依存へ渡す手順が増える。scope の明示失効を含むパッケージ内 TaskLocal が U3.1 の既存入口維持と両立する。
@@ -642,11 +642,11 @@ macOS 27.2.1（arm64）、Xcode 27.2（27B52）、Apple Swift 6.4.2。対象は 
 
 | 項目 | 実装時に記入 |
 | --- | --- |
-| 基点、検証対象、変更したファイル | 未実施 |
-| 実行 OS / toolchain / SDK、配置先、trait、pin と revision | 未実施 |
-| build / test / typecheck のコマンドと終了、T01・T03・T04 および scope のテスト名 | 未実施 |
-| Core・Testing・TCA の通常 graph と SPI 陽性対照、想定した追加、既存差分 | 未実施 |
-| 対照の失敗内容、既知 issue・skip、未検証セル、後続カードへの申し送り | 未実施 |
+| 基点、検証対象、変更したファイル | 基点は `3f16da8`。X130 の 0a・0b・0c は§2 の所有18ファイルと本カード・DESIGN。X132 では X131 の指摘を `TrialRunner.swift`・`SimulationEvents.swift`・`SimulationProbe.swift`・`SimulationTrialFactoryContextTests.swift`・本カード・DESIGN に反映。検証用のコピー、成果物、ログは `$SCRATCH/x132/`。 |
+| 実行 OS / toolchain / SDK、配置先、trait、pin と revision | macOS 27.2.1（26B131、arm64）、Xcode 27.2（27B52）、Swift 6.4.2、Swift 6 language mode、macOS SDK 27.2。consumer は macOS 14 / 15 配置先。trait 無効の依存・trait はともに空。TCA 1.26.0 は `e2fa1df6cd9eec6fa6314aa20513e47da576f24e`、1.26.2 は `377da4061db10d26337a71bb279c506bb951f50f`。各版とも checkout と pin が一致し、厳密ビルド・テスト後の lockfile が一致。 |
+| build / test / typecheck のコマンドと終了、T01・T03・T04・T12 および scope のテスト名 | X132 の macOS セルはすべて終了0。Core 単独 `build --target StateCheckCore` で TCA 成果物0件。全体 `build --build-tests`・`test --skip-build` は trait 無効316件、TCA 有効は各356件（TCA 各41件）合格。基点の trait 無効は296件合格。T01 の `PublicConsumer.swift`・ガード付き14／ガードなし15・同一 package name は終了0。T03・T04 の `SimulationProbeTests`、scope の `SimulationFactoryContextTests` と `SimulationTrialFactoryContextTests`、`SendCancellationTests` の3入口取消、T12 の `TraceWireTests` と v1 ゴールデンも全セルで合格。コマンド全文・テスト名は `$SCRATCH/logs/X132-report.md`。 |
+| Core・Testing・TCA の通常 graph と SPI 陽性対照、想定した追加、既存差分 | X132 の §6.2 は終了0。基点比では Core 663→766、追加103は許可範囲内。関係986→1129、追加143は新シンボルに接続。基点の SPI 付き Core は679で旧 replay を検出。Testing は9→9（関係10→10）、TCA は両版45→45（関係67→67）。基点の既存宣言・関係の削除・変更0件。X130 製品比も宣言・関係の差分0件。旧 SPI の検索は0件。 |
+| 対照の失敗内容、既知 issue・skip、未検証セル、後続カードへの申し送り | `simulationRetryLetsQueuedMainActorWorkRun` は修正前に終了1（C3 が約2秒で観測予算切れ、観測0手）、修正後は終了0（観測1手）。ガードなし14は Task 照合の可用性診断で終了1。外部 package name は `SimulationFactoryContext` がスコープ外で終了1。Swift コンパイラ警告0件。TCA の macOS キャッシュ DB に読み取り専用の診断が出たが各セルは終了0。既知 issue 6件、計測テスト skip 5件、TCA 有効は依存なし対照1件を除外。Linux は未検証（CI で確認）。最低 OS の実行は未検証。SIM1 は factory で取得した通知先と C3 の再通知待機契約を引き継ぐ。 |
 
 ## 8. レビューで見ること
 

@@ -224,6 +224,59 @@ struct TraceWireTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func v1WritersRejectEventPayloadsBeforeRunningCodecs(disguisedAsAction: Bool) {
+        var event = TraceStep<Int>(event: .advanceTime(from: .zero, to: SimulationInstant(tick: 5)!))
+        if disguisedAsAction {
+            event.kind = .action
+            event.action = 2
+        }
+        let trace = Trace(steps: [TraceStep(action: 1), event, event])
+        let failure = TraceEncodingFailure(code: .unsupportedStepKind, stepIndex: 1)
+        let codec = TraceCodec<Int>(
+            encode: { _ in
+                Issue.record("The action codec ran before event preflight")
+                return EncodedAction(name: "action", payload: nil)
+            },
+            decode: { _ in 1 }
+        )
+        #expect(throws: failure) { try trace.document(codec: codec) }
+
+        let id = SpecificationID("invariant")
+        let choices = ChoiceSequence(values: [], stepEnds: [], metadata: .init(generatorFingerprint: ""))
+        let counterexample = Counterexample(
+            specificationID: id, kind: .invariant, violations: [], steps: trace.steps,
+            originalStepCount: trace.steps.count, choices: choices, originalChoices: choices,
+            runIndex: 0, runSeed: 0, observation: Observation(before: 0, after: 1),
+            shrink: .init(
+                candidatesTried: 0, candidatesAccepted: 0, rejections: [:], timingDependentRejections: 0,
+                stoppedBy: .disabled, acceptedByPass: [:]
+            )
+        )
+        let result = ExplorationResult(
+            verdict: .violated(id), configuration: .init(), runsExecuted: 1, counterexample: counterexample,
+            inconclusive: nil, coverage: .init(
+                exploration: Coverage(specificationIDs: [id], actionKindNames: []), shrinking: nil,
+                specificationIDs: [id], actionKindNames: []
+            ), isTimingDependent: false, timings: nil
+        )
+        let stateCodec = StateCodec<Int> { _ in
+            Issue.record("The state codec ran before event preflight")
+            return .null
+        }
+        #expect(throws: failure) { try result.document(codec: codec, stateCodec: stateCodec) }
+    }
+
+    @Test(arguments: [TraceStepKind.dependencyCompletion, .advanceTime, .timerWake])
+    func v1TraceWriterRejectsEventKindsWithoutPayloads(kind: TraceStepKind) {
+        var step = TraceStep(action: 1)
+        step.kind = kind
+        step.action = nil
+        #expect(throws: TraceEncodingFailure(code: .unsupportedStepKind, stepIndex: 0)) {
+            try Trace(steps: [step]).document(codec: .codable(name: { _ in "one" }))
+        }
+    }
+
     // 16
     @Test func stateCodecEncodable() throws {
         let value = try StateCodec<CartState>.encodable.encodeState(CartState(items: [CartItem(id: "A", quantity: 1)]))

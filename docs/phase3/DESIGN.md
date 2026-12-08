@@ -59,7 +59,7 @@ macOS の trait 無効ジョブに Plain Swift のシナリオを加え、夜間
 
 - **登録。** `inputMatch` は発行時入力から `InputMatch` を作る同期関数。`outcomes` は版付きの有限カタログを作る同期関数で、各候補には非機密の ID と `Result<Response, Failure>` がある。入力に依存しないカタログは依存の登録時に検査して固定する。入力から生成するカタログは要求の発行時に検査して、その保留要求に固定する。同じキーの応答の意味を変えるときは版を上げる。空・重複や照合材料の作成失敗はランタイムの実行エラーにする（§3.3）。
 - **保留と順序。** ランタイムは Effect の起動・配送・取消・終了と待機を仲介する。Effect ID は同期登録順。要求 ID とタイマー ID は Effect ID と当該 Effect 内の待機序数の組で、試行中に再利用しない。Core に渡す保留要求とタイマーは、ID の数値の組 `(effectID, ordinal)` の辞書順で並べる。先に `effectID` を比べ、同じなら `ordinal` を比べる。結果候補は ID の UTF-8 バイト順で並べる。型付きの値と continuation はランタイムに保持する。 [CONCEPT.md:110–119](../../CONCEPT.md#L110-L119) · [Phase 0 SUMMARY.md:56](../phase0/SUMMARY.md#L56)
-- **観測と適用。** `simulationBoundary()` で候補の元になる保留記述と観測用の値を取得する。読み取りは副作用なしで、境界ごとに snapshot・仕様と同じ MainActor の同期区間で行う。Core が §4.3 の順で照合し、そのままランタイムが予約を同期確定する。この間に中断点はない。内部応答の配送・境界待ちは予約後に進む。Core の追加プロトコルと明示ラベルを使う（U3.1）。 [TrialRunner.swift:322](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L322) · [TrialRunner.swift:362](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L362) · [PR-P3-review.md「対応」](../phase1/PR-P3-review.md#対応codex)
+- **観測と適用。** `simulationBoundary()` で候補の元になる保留記述と観測用の値を取得する。読み取りは副作用なしで、境界ごとに snapshot・仕様と同じ MainActor の同期区間で行う。Core が §4.3 の順で照合し、そのままランタイムが予約を同期確定する。この間に中断点はない。内部応答の配送・境界待ちは予約後に進む。Core の追加プロトコルと明示ラベルを使う（U3.1）。 [TrialRunner.swift:237–255](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L237-L255) · [TrialRunner.swift:354–441](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L354-L441) · [PR-P3-review.md「対応」](../phase1/PR-P3-review.md#対応codex)
 
 ```swift
 @MainActor
@@ -70,20 +70,20 @@ public protocol SimulationEventSystem<State, Action>: TestSystem {
 }
 ```
 
+`terminalSimulationDiagnostic` はアダプターの必須実装とする。終端診断を持たない fixture は `nil` を明示する。境界が観測不能な間、`awaitBoundary(budget:)` は新しい通知か予算切れまで中断する。確定済みの終端診断は即時通知でき、取消は既存の規則に従う。
+
 `SimulationBoundary` は現在時刻、整列済みの全保留要求とタイマー、試行内の最新発行 ID（全体および endpoint ごと）と各 endpoint の最新要求の成功済みの印を持つ。要求は ID、endpoint、入力の照合材料、結果候補の種別・ID・カタログ版を持ち、タイマーは ID と期限を持つ。選択可能なイベントは Core が保留と時刻から求める。発行順は同期登録で記録し、成功済みの印は最新要求の更新で初期化し、その要求の成功完了を予約したときに更新する。 [Phase 1 DESIGN.md §6.1](../phase1/DESIGN.md#61-接続点)
 
 | Core の追加入口（引数ラベルの案） | 意味 |
 | --- | --- |
-| `explore(_:simulationActions:configuration:makeSystem:)` | `simulationActions` は `ActionGenerator`。試行ごとの factory は `SimulationEventSystem` を作る。既存の `ExplorationConfiguration`、`ExplorationResult`、型付きの `ConfigurationError` を再利用する。イベント4種の重みはそれぞれ1に固定し、MVP の公開 API では調整できない |
+| `explore(_:simulationActions:configuration:makeSystem:)` | `simulationActions` は `ActionGenerator`。試行ごとの factory は `SimulationEventSystem` を作る。既存の `ExplorationConfiguration`、`ExplorationResult`、型付きの `ConfigurationError` を再利用する。選択上の4種のイベントの重みはそれぞれ1に固定し、MVP の公開 API では調整できない |
 | `replay(simulationTrace:specification:observationBudget:makeSystem:)` | メモリ内の具象ステップを適用する |
 | `replay(simulationJSON:codec:specification:observationBudget:makeSystem:)` | 具象 trace または trace を含む result を読み、同じ再生経路へ渡す |
 | `replay(simulationChoices:specification:actions:observationBudget:makeSystem:)` | 選択列の厳密な再生。共通の設定検査と生成器、試行、`ReplayResult` を使う |
 
-`terminalSimulationDiagnostic` はアダプターの必須実装とする。終端診断を持たない fixture は `nil` を明示する。
+隔離診断の通知先は、Core が `makeSystem` を呼ぶ間に限ってパッケージ内の `@TaskLocal` で渡す。Simulation ランタイムは初期化時に試行 ID と通知ハンドルを取り込み、依存にはそのハンドルを束縛する。構築時の受け渡し口は factory 終了時に閉じ、遅延呼び出しでは呼び出した側の TaskLocal を引かない（§3.3）。factory に公開引数を加える方式や `SimulationEventSystem` に通知用メンバーを増やす方式に比べ、factory と conformer の公開シグネチャを増やさずに済む。SIM0 でスコープと、別の探索の呼び出しでも通知先が変わらないことを検証する。factory の外で作るランタイムと replay 用のランタイムは探索通知ハンドルを持たずに構築できる。終了後の依存呼び出しは閉じた入口で取り消し、探索水準の診断は記録しない。試行内の `tearDown` と隔離報告は通常どおり扱う。Core は試行の実行から `tearDown` まで通知ハンドルの取得口を閉じる。外側の factory から replay を呼んだ場合も、内側の replay を終えた時点で外側の通知先を復元する。
 
-隔離診断の通知先は、Core が `makeSystem` を呼ぶ間に限ってパッケージ内の `@TaskLocal` で渡す。Simulation ランタイムは初期化時に試行 ID と通知ハンドルを取り込み、依存にはそのハンドルを束縛する。構築時の受け渡し口は factory 終了時に閉じ、遅延呼び出しでは呼び出した側の TaskLocal を引かない（§3.3）。factory に公開引数を加える方式や `SimulationEventSystem` に通知用メンバーを増やす方式に比べ、factory と conformer の公開シグネチャを増やさずに済む。SIM0 でスコープと、別の探索の呼び出しでも通知先が変わらないことを検証する。factory の外で作るランタイムと replay 用のランタイムは探索通知ハンドルを持たずに構築できる。終了後の依存呼び出しは閉じた入口で取り消し、探索水準の診断は記録しない。試行内の `tearDown` と隔離報告は通常どおり扱う。replay は外側の factory の通知先を継承しない。
-
-現行の Action 専用の自由関数と暗黙の overload 解決を維持するため、Simulation を明示するラベルを使う。既存の `TrialPlan` に新しい供給元をつなぎ、初期観測、取消・期限のチェック点、集計、候補の再試行、隔離は共通の実装を使う。Testing の Simulation 入口には同じ明示ラベルを使い、現行の成果物生成・添付経路を使う。 [Exploration.swift:74](../../Sources/StateCheckCore/Exploration/Exploration.swift#L74) · [Exploration.swift:113](../../Sources/StateCheckCore/Exploration/Exploration.swift#L113) · [Replay.swift:5](../../Sources/StateCheckCore/Replay/Replay.swift#L5) · [Replay.swift:30](../../Sources/StateCheckCore/Replay/Replay.swift#L30) · [Replay.swift:53](../../Sources/StateCheckCore/Replay/Replay.swift#L53) · [TrialRunner.swift:125](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L125) · [StateCheckTesting.swift](../../Sources/StateCheckTesting/StateCheckTesting.swift)
+現行の Action 専用の自由関数と暗黙の overload 解決を維持するため、Simulation を明示するラベルを使う。既存の `TrialPlan` に新しい供給元をつなぎ、初期観測、取消・期限のチェック点、集計、候補の再試行、隔離は共通の実装を使う。Testing の Simulation 入口には同じ明示ラベルを使い、現行の成果物生成・添付経路を使う。 [Exploration.swift:74](../../Sources/StateCheckCore/Exploration/Exploration.swift#L74) · [Exploration.swift:113](../../Sources/StateCheckCore/Exploration/Exploration.swift#L113) · [Replay.swift:5](../../Sources/StateCheckCore/Replay/Replay.swift#L5) · [Replay.swift:30](../../Sources/StateCheckCore/Replay/Replay.swift#L30) · [Replay.swift:53](../../Sources/StateCheckCore/Replay/Replay.swift#L53) · [TrialRunner.swift:127](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L127) · [StateCheckTesting.swift](../../Sources/StateCheckTesting/StateCheckTesting.swift)
 
 既存のチェック点を引き継ぐ。C1 は factory の前、C2 は外部 Action・イベントの適用前、C3 は境界の通知後の同期再判定、C4 は縮小候補の実行前で、探索 Task の取消と実時間の期限を確認する。`tearDown` はこれらのチェックとは独立して行う。 [Phase 1 DESIGN.md:386](../phase1/DESIGN.md#L386)
 
@@ -91,7 +91,7 @@ public protocol SimulationEventSystem<State, Action>: TestSystem {
 
 `TraceStep.event: SimulationEvent?` とイベント用の初期化子を追加する。`Transition.simulation: SimulationTransition?` は Simulation の Action でも設定し、前後のランタイムの観測値と適用イベント（Action では nil）を保持する。イベント手では `Transition.action` と `TraceStep.action` が nil。初期境界は従来どおり Invariant のみを評価する。Action 専用の契約はイベント手で適用対象外になり、遷移全体を取る契約は `simulation` を読める。評価順は Invariant、Contract の順でそれぞれ宣言順。アプリ側の文字列や最新フラグに頼らず、完了した要求 ID、発行順、前後の保留集合で仕様を書ける。 [Specification.swift:47](../../Sources/StateCheckCore/Specification/Specification.swift#L47) · [Specification.swift:97](../../Sources/StateCheckCore/Specification/Specification.swift#L97) · [Specification.swift:149](../../Sources/StateCheckCore/Specification/Specification.swift#L149) · [CONCEPT.md:133](../../CONCEPT.md#L133) · [CONCEPT.md:158](../../CONCEPT.md#L158) · [vertical-slice-review.md §4](../phase0/vertical-slice-review.md#4-仕様の検出力がクエリ文字列の一致に縛られているオラクルが実装と同じ前提を共有している)
 
-PR-P3 の `SimulationProbeEvent.complete(requestID:input:)` をこの公開の値型と値比較へ置換する。プローブで通した別ターゲットの conformer、共通の `performStep`、型付きイベントの引き渡しを再利用する。固定 Action 配列と先頭イベント優先、プローブ固有の結果型・コード・ステップ名は試作として扱い、製品の選択列・結果に置換する。SIM0 で Core の SPI プロトコルを同名の公開プロトコルに置換し、同じ PR でプローブ conformer と接続の回帰テストを公開経路へ移す。旧 SPI の宣言はこの時点で削除する。非 product ターゲットは実ランタイムの受け入れ試験へ移行した後の SIM5 で削除する。移行前後の公開シンボルと Action v1 の golden を比較し、旧シグネチャ、Action 再生時の `kindName` 正規化、既存 verdict / enum の case を保つ。 [SimulationProbe.swift:23–62](../../Sources/StateCheckSimulationProbe/SimulationProbe.swift#L23-L62) · [SimulationProbeSPI.swift:21–62](../../Sources/StateCheckCore/Simulation/SimulationProbeSPI.swift#L21-L62) · [TrialRunner.swift:210](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L210) · [TrialRunner.swift:244](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L244) · [PR-P3 の結果と申し送り](../phase1/connection-probes.md#phase-3-への申し送り)
+PR-P3 の `SimulationProbeEvent.complete(requestID:input:)` をこの公開の値型と値比較へ置換する。プローブで通した別ターゲットの conformer、共通の手の記録と境界観測、型付きイベントの引き渡しを再利用する。固定 Action 配列と先頭イベント優先、プローブ固有の結果型・コード・ステップ名は試作として扱い、製品の選択列・結果に置換する。SIM0 で Core の SPI プロトコルを同名の公開プロトコルに置換し、同じ PR でプローブ conformer と接続の回帰テストを公開経路へ移す。旧 SPI の宣言はこの時点で削除する。非 product ターゲットは実ランタイムの受け入れ試験へ移行した後の SIM5 で削除する。移行前後の公開シンボルと Action v1 の golden を比較し、旧シグネチャ、Action 再生時の `kindName` 正規化、既存 verdict / enum の case を保つ。 [SimulationProbe.swift:3–62](../../Sources/StateCheckSimulationProbe/SimulationProbe.swift#L3-L62) · [SimulationReplay.swift](../../Sources/StateCheckCore/Replay/SimulationReplay.swift) · [TrialRunner.swift:221–235](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L221-L235) · [TrialRunner.swift:237–255](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L237-L255) · [PR-P3 の結果と申し送り](../phase1/connection-probes.md#phase-3-への申し送り)
 
 ### 3.3 観測境界と協力契約
 
@@ -105,19 +105,19 @@ PR-P3 の `SimulationProbeEvent.complete(requestID:input:)` をこの公開の�
 | `reserved` | 再開または取消を予約し、本体による消費または起動中止の確認を待つ | 本体が処理を再開したら `running`。本体を起動せずに終了したことを確認できたら `finished` |
 | `finished` | 起動した本体の最後の内部配送と後続 Effect の同期登録を済ませて終了を確認した、または起動前取消で本体が起動しないことを確認した | 終端 |
 
-全 Effect が `finished` なら `.quiescent`。未終了がすべて `parked` で未処理の配送・再開がなければ `.parkedOnControlledWaits`。その他は通知を待つ。終端診断は Effect の状態と別に記録し、どの状態の組み合わせでも観測を止める。待機を拒否したときは呼び出しを通常の保留集合に入れず、解放トークンを隔離まで別に保持する。拒否それ自体では Effect を `parked` や `finished` に遷移させない。 [CONCEPT.md §9](../../CONCEPT.md#observation-boundary-quiescence) · [Phase 0 SUMMARY.md:56–64](../phase0/SUMMARY.md#L56-L64) · [TrialRunner.swift:362–415](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L362-L415)
+全 Effect が `finished` なら `.quiescent`。未終了がすべて `parked` で未処理の配送・再開がなければ `.parkedOnControlledWaits`。その他は通知を待つ。終端診断は Effect の状態と別に記録し、どの状態の組み合わせでも観測を止める。待機を拒否したときは呼び出しを通常の保留集合に入れず、解放トークンを隔離まで別に保持する。拒否それ自体では Effect を `parked` や `finished` に遷移させない。 [CONCEPT.md §9](../../CONCEPT.md#observation-boundary-quiescence) · [Phase 0 SUMMARY.md:56–64](../phase0/SUMMARY.md#L56-L64) · [TrialRunner.swift:354–441](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L354-L441)
 
-同じ外部手で複数の本体を起こす場合も、同期登録時の ID 順に起動許可を出し、1本が停止または終了してから次を許可する。後続 Effect の起動・複数の明示取消も同期予約し、通常試行の解除は1本ずつ行う。これで複数の独立 Effect が保留する一方、要求の発行順は Swift Task の起動順に委ねない。待機は通知用 continuation を同期登録し、登録・停止・終了・診断・中断・期限の通知で再判定する。Core の Simulation 経路は再通知を待って同期で再判定し、固定 sleep や yield の反復を同期手段にしない。実時間は既存の観測予算、探索・縮小期限、隔離確認だけに使う。 [quiescence.md「走行中セグメントの追跡」](../phase0/quiescence.md#走行中セグメントの追跡) · [Phase 1 DESIGN.md §6.3](../phase1/DESIGN.md#63-実時間に依存する判定concept-9-の未解決事項への回答)
+同じ外部手で複数の本体を起こす場合も、同期登録時の ID 順に起動許可を出し、1本が停止または終了してから次を許可する。後続 Effect の起動・複数の明示取消も同期予約し、通常試行の解除は1本ずつ行う。これで複数の独立 Effect が保留する一方、要求の発行順は Swift Task の起動順に委ねない。待機は通知用 continuation を同期登録し、登録・停止・終了・診断・中断・期限の通知で再判定する。Core の Simulation 経路は再通知を待って同期で再判定する。C3 の再待機前の1回の `Task.yield()` は公平性のための譲渡とし、同期は通知と再判定で行う。実時間は既存の観測予算、探索・縮小期限、隔離確認だけに使う。 [quiescence.md「走行中セグメントの追跡」](../phase0/quiescence.md#走行中セグメントの追跡) · [Phase 1 DESIGN.md §6.3](../phase1/DESIGN.md#63-実時間に依存する判定concept-9-の未解決事項への回答)
 
 **所有者と複数待機。** TaskLocal は試行と Effect ID の伝播に使う。実 Task は本体全体を囲む非同期版 `withUnsafeCurrentTask` の借用スコープ内で照合し、同期の照合関数を `defer` で破棄する。借用した参照を別 actor や公開値へ渡さない。同じ本体が A を消費した後に B を待つ逐次処理では、B に到達した境界を観測する。 [quiescence.md:26–32](../phase0/quiescence.md#L26-L32) · [tca-tasklocal.md:68–89](../phase0/tca-tasklocal.md#L68-L89) · [Phase 2 DESIGN.md:219](../phase2/DESIGN.md#L219)
 
 - **契約外の負例で子が先着。** 子が親の ID を継承して先に制御待機に入ると、実 Task の不一致を検出して `simulation.concurrentControlledWait` を記録し、その手の観測を止める。
-- **契約外の負例で親の停止が先に観測される場合。** 子が制御待機の入口に来るまでは、親だけが停止しているように見える。この間に早すぎる snapshot と仕様評価が行われ得る。評価を通過して試行が続いていれば、子が計測点を通った時点で同じコード `simulation.concurrentControlledWait` で拒否する。早すぎる評価が違反を返せば、その試行は違反で確定する。子が計測点に届かない場合や試行が先に終わる場合は、並行待機の検出を保証できない。 [quiescence.md:75–79](../phase0/quiescence.md#L75-L79) · [TrialRunner.swift:415–424](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L415-L424)
+- **契約外の負例で親の停止が先に観測される場合。** 子が制御待機の入口に来るまでは、親だけが停止しているように見える。この間に早すぎる snapshot と仕様評価が行われ得る。評価を通過して試行が続いていれば、子が計測点を通った時点で同じコード `simulation.concurrentControlledWait` で拒否する。早すぎる評価が違反を返せば、その試行は違反で確定する。子が計測点に届かない場合や試行が先に終わる場合は、並行待機の検出を保証できない。 [quiescence.md:75–79](../phase0/quiescence.md#L75-L79) · [TrialRunner.swift:400–439](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L400-L439)
 - **必須の事前宣言。** 登録口は実行形の指定を必須とし、既定値を設けない。アダプターは Effect の同期登録時に逐次本体か、子 Task を起動する未対応本体かを宣言する。未対応本体は起動許可前に `simulation.unsupportedChildTask` で `notQuiescent` を確定し、影響する手の snapshot と仕様評価を0回にする（U3.9 (b)）。宣言に反して起動された子 Task、`Task.detached`、逃げるコールバックや購読は協力契約外の負例であり、自動検出は保証できない。
 
-**取消と拒否。** 完了・取消を actor で直列化し、予約中を含め、1つの待機トークンを最初に確定した経路だけが取り出して resume する。取消要求と対象の配送停止を `Task.cancel()` やハンドラの通知より先に記録する。完了が先着した後の取消では成功を再送せず、未配送の応答をゲートで遮断する。明示取消を Action や応答の内部処理として扱う場合、同じ手の後の観測で本体の再停止または終了を待つ。探索 Task の取消は Core の停止理由として扱う。 [quiescence.md「キャンセルと観測境界」](../phase0/quiescence.md#キャンセルと観測境界) · [TrialRunner.swift:328–358](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L328-L358)
+**取消と拒否。** 完了・取消を actor で直列化し、予約中を含め、1つの待機トークンを最初に確定した経路だけが取り出して resume する。取消要求と対象の配送停止を `Task.cancel()` やハンドラの通知より先に記録する。完了が先着した後の取消では成功を再送せず、未配送の応答をゲートで遮断する。明示取消を Action や応答の内部処理として扱う場合、同じ手の後の観測で本体の再停止または終了を待つ。探索 Task の取消は Core の停止理由として扱う。 [quiescence.md「キャンセルと観測境界」](../phase0/quiescence.md#キャンセルと観測境界) · [TrialRunner.swift:315–346](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L315-L346)
 
-拒否は例外をすぐ投げず、(1) 最初の終端理由を同期で確定し、(2) 試行の入力・Effect 配送を閉じ、(3) `tearDown` の隔離手順で依存を切り離してから、内部の一回限りのトークンで拒否済み待機と残る保留を解放する。以後の状態を仕様評価に使わない。全終了経路で `tearDown` を1回呼び、探索 Task の取消と独立した上限付き確認で本体の終了と依存隔離を確認する。確認できなければ次の試行・縮小候補を開始せず、元の違反・観測不能と隔離診断を保持する。所有者不明の待機は解放後も呼び出し元の寿命を証明できなければ隔離未確認とする。 [Phase 1 DESIGN.md §6.4](../phase1/DESIGN.md#64-制約と拒否した待機の契約) · [TrialRunner.swift:149–164](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L149-L164) · [Phase 2 DESIGN.md §3.3](../phase2/DESIGN.md#33-試行の終了とキャンセル)
+拒否は例外をすぐ投げず、(1) 最初の終端理由を同期で確定し、(2) 試行の入力・Effect 配送を閉じ、(3) `tearDown` の隔離手順で依存を切り離してから、内部の一回限りのトークンで拒否済み待機と残る保留を解放する。以後の状態を仕様評価に使わない。全終了経路で `tearDown` を1回呼び、探索 Task の取消と独立した上限付き確認で本体の終了と依存隔離を確認する。確認できなければ次の試行・縮小候補を開始せず、元の違反・観測不能と隔離診断を保持する。所有者不明の待機は解放後も呼び出し元の寿命を証明できなければ隔離未確認とする。 [Phase 1 DESIGN.md §6.4](../phase1/DESIGN.md#64-制約と拒否した待機の契約) · [TrialRunner.swift:152–170](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L152-L170) · [Phase 2 DESIGN.md §3.3](../phase2/DESIGN.md#33-試行の終了とキャンセル)
 
 **所有者不明の診断先。** 制御依存を作ったランタイムが、自分の試行の診断として記録する。別試行の TaskLocal を持つ呼び出しも、依存の持ち主が稼働中なら、その持ち主で `simulation.unownedWait` にする。TaskLocal が指す別試行には診断を記録しない。 [CONCEPT.md:112–114](../../CONCEPT.md#L112-L114)
 
@@ -127,7 +127,7 @@ PR-P3 の `SimulationProbeEvent.complete(requestID:input:)` をこの公開の�
 
 `trialID` は通常試行と縮小候補を通じた1始まりの通し番号で、factory を呼ぶ試行に割り当てる。通常試行は0始まりの `runIndex = trialID - 1` で対応し、失敗した通常試行なら結果文書の `failingRunIndex` にも対応する。`runSeed` はその run に割り当てた seed。縮小中の ID は `trialID - runsExecuted` で縮小内の1始まりの開始順を表し、元の反例の再現確認も数える。縮小は元の run の選択列から行うため、`failingRunIndex` と `runSeed` は元の失敗を指す。 [Results.swift:92–109](../../Sources/StateCheckCore/Exploration/Results.swift#L92-L109) · [Exploration.swift:126–144](../../Sources/StateCheckCore/Exploration/Exploration.swift#L126-L144) · [Shrink.swift:82–91](../../Sources/StateCheckCore/Shrinking/Shrink.swift#L82-L91)
 
-この診断で、元の探索は `IsolationReport.notConfirmed` と同じ扱いで新しい試行・縮小候補を止める。試行の factory を呼ぶ直前（C1）、縮小候補の開始と予算消費の前（C4）、候補の採用前、探索結果の確定前に診断を確認する。すでに開始した試行・候補は `tearDown` まで進め、遅延診断が記録された後に完了した候補は採用しない。確定済みの試行の verdict は保持する。探索の verdict が `.passed` または `.incomplete` なら `incomplete(isolationNotConfirmed)` とし、縮小を打ち切るときは `stoppedBy: isolationNotConfirmed` を使う。診断のコードと試行 ID は探索結果に残す。v2 の結果文書での表現は §4.3 に定める。 [CONCEPT.md:112–114](../../CONCEPT.md#L112-L114) · [TrialRunner.swift:125–164](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L125-L164) · [Shrink.swift:43–79](../../Sources/StateCheckCore/Shrinking/Shrink.swift#L43-L79)
+この診断で、元の探索は `IsolationReport.notConfirmed` と同じ扱いで新しい試行・縮小候補を止める。試行の factory を呼ぶ直前（C1）、縮小候補の開始と予算消費の前（C4）、候補の採用前、探索結果の確定前に診断を確認する。すでに開始した試行・候補は `tearDown` まで進め、遅延診断が記録された後に完了した候補は採用しない。確定済みの試行の verdict は保持する。探索の verdict が `.passed` または `.incomplete` なら `incomplete(isolationNotConfirmed)` とし、縮小を打ち切るときは `stoppedBy: isolationNotConfirmed` を使う。診断のコードと試行 ID は探索結果に残す。v2 の結果文書での表現は §4.3 に定める。 [CONCEPT.md:112–114](../../CONCEPT.md#L112-L114) · [TrialRunner.swift:127–171](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L127-L171) · [Shrink.swift:43–79](../../Sources/StateCheckCore/Shrinking/Shrink.swift#L43-L79)
 
 探索の結果を返した後は通知先への記録を打ち切る。閉じた依存への呼び出しは引き続き取り消すが、返却済みの結果や他の探索に反映できない。
 
@@ -142,7 +142,7 @@ PR-P3 の `SimulationProbeEvent.complete(requestID:input:)` をこの公開の�
 
 不正な依存モデルと仮想時間は `systemError` とする。依存と時計は試行内で作られ、要求や時刻に応じて不正が判明するため、探索の設定検査で一括して判定できない。登録時に空・重複と分かる固定カタログや、発行時に候補・トークンを作れない依存モデルは `InvalidSimulationDependencyModel`（T09）。負の sleep、サポートする精度を超える時間、時刻の加算オーバーフローは `InvalidSimulationVirtualTime`（T06）。どちらもシナリオとして注入した依存失敗と区別し、登録時または待機時に検出したランタイムがゲートを閉じる。待機として拒否した呼び出しは `tearDown` で解放する。初期境界までのエラーは `.makeSystem`、各手の処理中のエラーは既存の `.send` に位置と型名を付ける。 [Results.swift:55–65](../../Sources/StateCheckCore/Exploration/Results.swift#L55-L65)
 
-`SimulationTerminalDiagnostic` は固定の観測不能理由または上記の実行エラーを保持する。Core は `currentBoundary()` が観測不能なら同じ同期区間でこの現在値を読み、終端を即時に確定する。古い通知から終端を推定しない。固定診断を終端として扱い、C3 の優先順位と実時間依存の分類を引き継ぐ。隔離確認だけの失敗は `IsolationReport.notConfirmed` で報告する。 [Phase 1 DESIGN.md:853](../phase1/DESIGN.md#L853) · [TestSystem.swift:102](../../Sources/StateCheckCore/System/TestSystem.swift#L102) · [TrialRunner.swift:368–391](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L368-L391)
+`SimulationTerminalDiagnostic` は固定の観測不能理由または上記の実行エラーを保持する。Core は `currentBoundary()` が観測不能なら同じ同期区間でこの現在値を読み、終端を即時に確定する。古い通知から終端を推定しない。固定診断を終端として扱い、C3 の優先順位と実時間依存の分類を引き継ぐ。隔離確認だけの失敗は `IsolationReport.notConfirmed` で報告する。 [Phase 1 DESIGN.md:853](../phase1/DESIGN.md#L853) · [TestSystem.swift:102](../../Sources/StateCheckCore/System/TestSystem.swift#L102) · [TrialRunner.swift:365–377](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L365-L377)
 
 ## 4. トレースとスキーマ
 
@@ -204,7 +204,7 @@ Simulation の共有出力では既定で具象トレース、選択列、状態
 
 具象再生は、既存の設定検証、envelope の形式・版・期待値、ステップ構造、Action の復号を factory より先に検査する。対応版で未認識の `kind` は `unknownStepKind`、既知種別の必須項目欠落・型／正準表現違反は `malformedDocument` と位置で返す。未対応の版は `unsupportedSchemaVersion`。v1 文書の新イベント名は v1 にとって未知の種別であり、旧 SPI の `simulationProbe.complete` を製品の保存形式として読まない。v2 の種類・必須項目を schema と decoder の共通ケースで検査する。 [InvalidTraceReason.swift](../../Sources/StateCheckCore/Replay/InvalidTraceReason.swift) · [Documents.swift:297–324](../../Sources/StateCheckCore/Output/Documents.swift#L297-L324) · [PR-P3-review.md「対応」](../phase1/PR-P3-review.md#対応codex)
 
-**適用前の照合。** 各手の取消・期限の検査（C2）の後、Core が `SimulationBoundary` の保留・時刻と記録を照合する。対象 ID から順に不足・不一致を切り分け、最初に該当した理由を返す。アダプターは検証済みのイベントを同期で予約し、適用する。現行 SPI の一括コード `probe.eventMismatch` は製品では下表の `InvalidTraceReason.Code` の定数に置き換える。 [TrialRunner.swift:229–241](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L229-L241) · [TrialRunner.swift:322–359](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L322-L359) · [InvalidTraceReason.swift:7–25](../../Sources/StateCheckCore/Replay/InvalidTraceReason.swift#L7-L25)
+**適用前の照合。** 各手の取消・期限の検査（C2）の後、Core が `SimulationBoundary` の保留・時刻と記録を照合する。対象 ID から順に不足・不一致を切り分け、最初に該当した理由を返す。アダプターは検証済みのイベントを同期で予約し、適用する。現行 SPI の一括コード `probe.eventMismatch` は製品では下表の `InvalidTraceReason.Code` の定数に置き換える。 [TrialRunner.swift:237–255](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L237-L255) · [SimulationReplay.swift:46–67](../../Sources/StateCheckCore/Replay/SimulationReplay.swift#L46-L67) · [InvalidTraceReason.swift:7–25](../../Sources/StateCheckCore/Replay/InvalidTraceReason.swift#L7-L25)
 
 | 順 | 追加する Core の定数 | Core が不一致と判定する条件 |
 | --- | --- | --- |
@@ -219,7 +219,7 @@ Simulation の共有出力では既定で具象トレース、選択列、状態
 
 ### 4.4 選択列と縮小
 
-種類番号は宣言順の Action に続けて、成功、失敗、時刻進行、タイマー解除。seed 付き探索では有効な種類だけを既存の重み付き選択に渡す。イベント4種の重みは各1で、Action の重みを上げるほど相対的に選ばれにくくなる。T10 ではデモの Action に標準の重み1を使い、イベントが実際に選ばれたことを確かめる。 [ActionGenerator.swift:5–7](../../Sources/StateCheckCore/Generation/ActionGenerator.swift#L5-L7) · [ActionGenerator.swift:102–107](../../Sources/StateCheckCore/Generation/ActionGenerator.swift#L102-L107)
+種類番号は宣言順の Action に続けて、成功、失敗、時刻進行、タイマー解除。seed 付き探索では有効な種類だけを既存の重み付き選択に渡す。選択上の4種のイベントの重みは各1で、Action の重みを上げるほど相対的に選ばれにくくなる。T10 ではデモの Action に標準の重み1を使い、イベントが実際に選ばれたことを確かめる。 [ActionGenerator.swift:5–7](../../Sources/StateCheckCore/Generation/ActionGenerator.swift#L5-L7) · [ActionGenerator.swift:102–107](../../Sources/StateCheckCore/Generation/ActionGenerator.swift#L102-L107)
 
 | 操作の種類 | 1手の選択値 | 添字の定義域 |
 | --- | --- | --- |
@@ -329,11 +329,11 @@ SIM0 の後に SIM1、SIM3、SIM4a を進める。SIM4b は実ランタイムと
 | ID | 設計上の扱い | 根拠 |
 | --- | --- | --- |
 | D3.1 | Core が探索の入口とイベント型を持ち、別 product の Simulation がランタイムを実装する。既存の Action 用契約と wire を維持する | [Phase 1 DESIGN.md:101](../phase1/DESIGN.md#L101) · [Phase 1 DESIGN.md:1113](../phase1/DESIGN.md#L1113) · [PR-P3](../phase1/connection-probes.md#pr-p3phase-3-simulation-の-spi) |
-| D3.2 | 外部 Action と完了を分け、内部 Action は Effect の配送口を通す。初期 Invariant・境界の同期再判定と仕様評価を共有する | [CONCEPT.md §5–7](../../CONCEPT.md#5-core-abstractions) · [TrialRunner.swift:362–415](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L362-L415) |
+| D3.2 | 外部 Action と完了を分け、内部 Action は Effect の配送口を通す。初期 Invariant・境界の同期再判定と仕様評価を共有する | [CONCEPT.md §5–7](../../CONCEPT.md#5-core-abstractions) · [TrialRunner.swift:354–441](../../Sources/StateCheckCore/Exploration/TrialRunner.swift#L354-L441) |
 | D3.3 | 拒否の理由確定、配送遮断、`tearDown` での一度だけの解放、隔離未確認での停止を守る | [Phase 1 DESIGN.md §6.4](../phase1/DESIGN.md#L863) · [Phase 2 DESIGN.md §3.3](../phase2/DESIGN.md#L221) |
 | D3.4 | 具象入力の照合は適用前、縮小は選択列の候補再生成。同時刻の解除は1件ごとに境界を求め、選択を記録する | [CONCEPT.md §8–9](../../CONCEPT.md#8-counterexample-shrinking-and-replay) · [Phase 1 DESIGN.md §11.2](../phase1/DESIGN.md#L1111) |
 
-MVP のイベント種別3種は `SimulationEvent` の public enum に固定する。case の追加は網羅的な `switch` を壊すため破壊的変更として扱う。
+MVP の `SimulationEvent` は public enum の case 3つに固定する（選択上の種類は成功・失敗を分けた4種）。case の追加は網羅的な `switch` を壊すため破壊的変更として扱う。
 
 ### 7.1 ユーザー決定事項
 
@@ -341,7 +341,7 @@ MVP のイベント種別3種は `SimulationEvent` の public enum に固定す�
 
 | ID | 決定日 | 採用 | 不採用案と代償 |
 | --- | --- | --- | --- |
-| U3.1 公開 API | 2026-12-08 | **(a)** Core の追加プロトコルと明示ラベル。既存入口の overload 解決と共通結果型を保つ。 [SimulationProbeSPI.swift:6–59](../../Sources/StateCheckCore/Simulation/SimulationProbeSPI.swift#L6-L59) | (b) ランタイムの wrapper と別入口は呼び出しを試行ランタイムに集約できるが、Core の接続点が別途必要で、Testing と再生の配線が増える。 |
+| U3.1 公開 API | 2026-12-08 | **(a)** Core の追加プロトコルと明示ラベル。既存入口の overload 解決と共通結果型を保つ。 [SimulationProbeSPI.swift:6–60（基点 `3f16da8`）](https://github.com/yuta24/swift-statecheck/blob/3f16da8526a437ad9dc62cb3573a4b5701534bfe/Sources/StateCheckCore/Simulation/SimulationProbeSPI.swift#L6-L60) | (b) ランタイムの wrapper と別入口は呼び出しを試行ランタイムに集約できるが、Core の接続点が別途必要で、Testing と再生の配線が増える。 |
 | U3.2 スキーマの版 | 2026-12-08 | **(a)** Simulation trace / result v2、choices v1。Action 専用 v1 を維持し、選択の意味は fingerprint で区別する（§4.3）。 [Phase 1 DESIGN.md:615–618](../phase1/DESIGN.md#L615-L618) | (b) trace v1 のステップ拡張は envelope を流用できるが、同じ版で reader に受理できるステップ種別が異なる。 |
 | U3.3 TCA の同時提供 | 2026-12-08 | **(a)** Plain Swift を Phase 3 のリリース必須とする。TCA Simulation の実証は後続の SIM6 / T15。Phase 2 の TCA 経路を維持する。 [Phase 2 DESIGN.md:219](../phase2/DESIGN.md#L219) · [PR-TCA3.md:225–239](../phase2/cards/PR-TCA3.md#L225-L239) | (b) 有限な型付き `.run` も同時提供すると、Store の配送タイミング、Task 帰属、両 pin の検証がリリース条件に増える。 |
 | U3.4 最低 OS | 2026-12-08 | **(a)** D1 の配置先を維持し、Task 照合を使う入口だけに可用性指定を付ける。Linux の対応表記は T01 の実測に合わせる。 [Phase 1 DESIGN.md:112](../phase1/DESIGN.md#L112) | (b) 照合可能な OS までルート下限を引き上げると既存利用側に影響する。(c) 旧 OS で監査済み逐次本体を許可すると Task の同一性を証明できない。 |

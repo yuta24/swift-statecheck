@@ -1,4 +1,4 @@
-@_spi(SimulationProbe) @testable import StateCheckCore
+@testable import StateCheckCore
 import StateCheckFixtures
 import Testing
 
@@ -156,6 +156,9 @@ private struct SimulationSendSystem: SimulationEventSystem {
     func snapshot() throws -> ScriptedState { try base.snapshot() }
     func tearDown(_ end: TrialEnd) async -> IsolationReport { await base.tearDown(end) }
 
-    func availableSimulationEvents() -> [SimulationProbeEvent] { [] }
-    func applySimulationEvent(_ event: SimulationProbeEvent) async throws { Issue.record("Unexpected simulation event") }
+    func simulationBoundary() -> SimulationBoundary {
+        .init(now: .zero, requests: [], timers: [], latestIssuedID: nil, latestByEndpoint: [:])
+    }
+    func applySimulationEvent(_ event: SimulationEvent) throws { Issue.record("Unexpected simulation event") }
+    var terminalSimulationDiagnostic: SimulationTerminalDiagnostic? { nil }
 }

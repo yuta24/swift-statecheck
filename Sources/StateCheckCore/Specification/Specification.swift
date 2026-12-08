@@ -51,18 +51,18 @@ public struct Transition<State, Action> {
     public let action: Action?
     /// Zero-based index of the step within the trial.
     public let stepIndex: Int
-    @_spi(SimulationProbe)
-    public let simulationEvent: SimulationProbeEvent?
+    /// Simulation metadata for the two observed boundaries, when running in Simulation mode.
+    public let simulation: SimulationTransition?
 
     init(
         before: State, after: State, action: Action?, stepIndex: Int,
-        simulationEvent: SimulationProbeEvent? = nil
+        simulation: SimulationTransition? = nil
     ) {
         self.before = before
         self.after = after
         self.action = action
         self.stepIndex = stepIndex
-        self.simulationEvent = simulationEvent
+        self.simulation = simulation
     }
 }
 

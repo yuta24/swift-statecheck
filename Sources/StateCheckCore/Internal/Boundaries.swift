@@ -25,7 +25,6 @@ struct TrialPlan<State, Action> {
     enum Input {
         case generated(actions: ActionGenerator<State, Action>, choices: ChoiceReading)
         case trace(Trace<Action>)
-        case simulationExplore(actions: [Action])
         case simulationReplay(Trace<Action>)
     }
 
@@ -64,7 +63,7 @@ struct TrialOutcome<State, Action> {
     /// The end reported to the adapter, or nil if no system was created.
     let end: TrialEnd?
     let steps: [TraceStep<Action>]
-    /// Includes a step whose send threw.
+    /// Includes an attempted action or event that threw.
     let sentStepCount: Int
     /// Normalized choices from generated inputs. Concrete traces have no choices.
     let choices: ChoiceSequence?

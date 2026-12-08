@@ -108,6 +108,9 @@ enum DocumentWriter {
         _ trace: Trace<Action>,
         codec: TraceCodec<Action>
     ) throws(TraceEncodingFailure) -> TraceDocument {
+        if let index = trace.steps.firstIndex(where: { $0.event != nil || $0.kind.isSimulationEvent }) {
+            throw TraceEncodingFailure(code: .unsupportedStepKind, stepIndex: index)
+        }
         var steps: [TraceDocument.Step] = []
         steps.reserveCapacity(trace.steps.count)
         for (index, step) in trace.steps.enumerated() {

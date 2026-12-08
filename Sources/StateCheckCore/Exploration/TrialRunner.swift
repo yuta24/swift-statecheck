@@ -3,13 +3,14 @@ func runTrial<System: TestSystem>(
     plan: TrialPlan<System.State, System.Action>,
     specification: Specification<System.State, System.Action>,
     isolationTracker: TrialIsolationTracker? = nil,
+    isolationHandle: SimulationIsolationHandle? = nil,
     includeErrorDescriptions: Bool = false,
     makeSystem: @MainActor () async throws -> System
 ) async -> TrialOutcome<System.State, System.Action> {
     var trial = TrialExecution<System>(
         plan: plan, specification: specification, includeErrorDescriptions: includeErrorDescriptions
     )
-    return await trial.run(isolationTracker: isolationTracker, makeSystem: makeSystem)
+    return await trial.run(isolationTracker: isolationTracker, isolationHandle: isolationHandle, makeSystem: makeSystem)
 }
 
 /// Shared by all trials and shrink candidates in one exploration.
@@ -98,6 +99,7 @@ private struct TrialExecution<System: TestSystem> {
     private var coverage: Coverage
     private var steps: [TraceStep<Action>] = []
     private var lastObservedState: State?
+    private var lastSimulationBoundary: SimulationBoundary?
     private var lastObservedStepCount: Int?
     private var violationObservation: Observation<State>?
     private var violations: [Violation] = []
@@ -124,6 +126,7 @@ private struct TrialExecution<System: TestSystem> {
 
     mutating func run(
         isolationTracker: TrialIsolationTracker?,
+        isolationHandle: SimulationIsolationHandle?,
         makeSystem: @MainActor () async throws -> System
     ) async -> TrialOutcome<State, Action> {
         if let reason = invalidInput {
@@ -137,7 +140,7 @@ private struct TrialExecution<System: TestSystem> {
         coverage.recordTrial()
         let system: System
         do {
-            system = try await makeSystem()
+            system = try await SimulationFactoryContext.withIsolationHandle(isolationHandle, operation: makeSystem)
         } catch {
             return outcome(systemError(error, phase: .makeSystem, stepIndex: nil))
         }
@@ -146,40 +149,57 @@ private struct TrialExecution<System: TestSystem> {
             return outcome(.isolationNotConfirmed, isolation: .notConfirmed(reason: "Factory reused a system instance."))
         }
 
-        let termination = await execute(on: system)
-        let end = TrialEnd(
-            reason: termination.endReason,
-            interruptedOperation: termination.interruptedOperation,
-            lastObservedStepCount: lastObservedStepCount
-        )
-        let isolation = await system.tearDown(end)
-        if case .notConfirmed = isolation {
-            switch termination.verdict {
-            case .violated, .systemError, .notQuiescent, .invalidTrace:
-                break
-            case .passed, .incomplete:
-                return outcome(.isolationNotConfirmed, end: end, isolation: isolation)
+        // A trial launched from another factory must hide that factory's handle from its adapter.
+        return await SimulationFactoryContext.withIsolationHandle(nil) {
+            let termination = await execute(on: system)
+            let end = TrialEnd(
+                reason: termination.endReason,
+                interruptedOperation: termination.interruptedOperation,
+                lastObservedStepCount: lastObservedStepCount
+            )
+            let isolation = await system.tearDown(end)
+            if case .notConfirmed = isolation {
+                switch termination.verdict {
+                case .violated, .systemError, .notQuiescent, .invalidTrace:
+                    break
+                case .passed, .incomplete:
+                    return outcome(.isolationNotConfirmed, end: end, isolation: isolation)
+                }
             }
+            return outcome(termination, end: end, isolation: isolation)
         }
-        return outcome(termination, end: end, isolation: isolation)
     }
 
     private var invalidInput: InvalidTraceReason? {
-        if case .trace(let trace) = plan.input {
+        switch plan.input {
+        case .trace(let trace):
             for (index, step) in trace.steps.enumerated() {
                 guard step.kind == .action else {
                     return InvalidTraceReason(code: .unknownStepKind, stepIndex: index)
                 }
-                if case nil = step.action {
+                if step.action == nil || step.event != nil {
                     return InvalidTraceReason(code: .malformedDocument, stepIndex: index)
                 }
             }
+            return nil
+        case .simulationReplay(let trace):
+            return invalidSimulationTrace(trace)
+        case .generated:
+            return source?.invalidTraceReason
         }
-        return source?.invalidTraceReason
     }
 
     private mutating func execute(on system: System) async -> TrialTermination {
-        if let termination = await observe(system) { return termination }
+        let simulation: (any SimulationEventSystem<State, Action>)?
+        if case .simulationReplay = plan.input {
+            guard let capability = system as? any SimulationEventSystem<State, Action> else {
+                preconditionFailure("Simulation trial input requires a SimulationEventSystem.")
+            }
+            simulation = capability
+        } else {
+            simulation = nil
+        }
+        if let termination = await observe(system, simulation: simulation) { return termination }
 
         switch plan.input {
         case let .generated(actions, reading):
@@ -193,63 +213,45 @@ private struct TrialExecution<System: TestSystem> {
                 }
             }
             return TrialTermination(verdict: .passed, stop: steps.count == trace.steps.count ? .completed : .maxSteps)
-        case .simulationExplore(let actions):
-            return await executeSimulationExploration(on: system, actions: actions)
         case .simulationReplay(let trace):
-            return await executeSimulationReplay(on: system, trace: trace)
+            return await executeSimulationReplay(on: system, simulation: simulation!, trace: trace)
         }
     }
 
-    private func simulationSystem(_ system: System) -> any SimulationEventSystem<State, Action> {
-        guard let simulation = system as? any SimulationEventSystem<State, Action> else {
-            preconditionFailure("Simulation trial input requires a SimulationEventSystem.")
-        }
-        return simulation
-    }
-
-    private mutating func executeSimulationExploration(on system: System, actions: [Action]) async -> TrialTermination {
-        let simulation = simulationSystem(system)
-        var remainingActions = actions.makeIterator()
-        while steps.count < plan.maxSteps {
-            let termination: TrialTermination?
-            if let event = simulation.availableSimulationEvents().first {
-                termination = await performStep(TraceStep(simulationEvent: event), on: system) {
-                    try await simulation.applySimulationEvent(event)
-                }
-            } else if let action = remainingActions.next() {
-                termination = await send(action, step: TraceStep(action: action), to: system)
-            } else {
-                return TrialTermination(verdict: .passed, stop: .completed)
+    private mutating func executeSimulationReplay(
+        on system: System, simulation: any SimulationEventSystem<State, Action>, trace: Trace<Action>
+    ) async -> TrialTermination {
+        for step in trace.steps.prefix(plan.maxSteps) {
+            // The shape of every step was validated before creating the system.
+            if let event = step.event {
+                if let termination = apply(event, step: step, to: simulation) { return termination }
+                if let termination = await observe(system, simulation: simulation) { return termination }
+            } else if let action = step.action,
+                      let termination = await send(action, step: TraceStep(action: action), to: system, simulation: simulation) {
+                return termination
             }
-            if let termination { return termination }
         }
-        return TrialTermination(verdict: .passed, stop: .maxSteps)
+        return TrialTermination(verdict: .passed, stop: steps.count == trace.steps.count ? .completed : .maxSteps)
     }
 
-    private mutating func executeSimulationReplay(on system: System, trace: Trace<Action>) async -> TrialTermination {
-        let simulation = simulationSystem(system)
-        for (index, step) in trace.steps.enumerated() {
-            // Payloads were validated before creating the system.
-            let termination: TrialTermination?
-            if let event = step.simulationEvent {
-                termination = await performStep(step, on: system, validate: {
-                    guard simulation.availableSimulationEvents().contains(event) else {
-                        return .init(code: .init(rawValue: "probe.eventMismatch"), stepIndex: index)
-                    }
-                    return nil
-                }) {
-                    try await simulation.applySimulationEvent(event)
-                }
-            } else {
-                guard let action = step.action else {
-                    preconditionFailure("Simulation replay requires a validated trace.")
-                }
-                // Normalize the action's kindName to nil, as in ordinary trace replay.
-                termination = await send(action, step: TraceStep(action: action), to: system)
-            }
-            if let termination { return termination }
+    private mutating func apply(
+        _ event: SimulationEvent, step: TraceStep<Action>, to simulation: any SimulationEventSystem<State, Action>
+    ) -> TrialTermination? {
+        // C2, matching, recording and application share a synchronous MainActor section.
+        if let interruption = plan.clock.interruption(at: plan.deadline) {
+            return .interrupted(interruption)
         }
-        return TrialTermination(verdict: .passed, stop: .completed)
+        let index = steps.count
+        if let code = lastSimulationBoundary!.mismatch(for: event) {
+            return .invalidTrace(.init(code: code, stepIndex: index))
+        }
+        recordStep(step)
+        do {
+            try simulation.applySimulationEvent(event)
+        } catch {
+            return systemError(error, phase: .send, stepIndex: index, during: .send(stepIndex: index))
+        }
+        return nil
     }
 
     private mutating func executeGenerated(
@@ -312,25 +314,12 @@ private struct TrialExecution<System: TestSystem> {
 
     private mutating func send(
         _ action: Action, step: TraceStep<Action>, to system: System,
-        reading: TrialPlan<State, Action>.ChoiceReading? = nil
-    ) async -> TrialTermination? {
-        await performStep(step, on: system, reading: reading) {
-            try await system.send(action)
-        }
-    }
-
-    private mutating func performStep(
-        _ step: TraceStep<Action>, on system: System,
         reading: TrialPlan<State, Action>.ChoiceReading? = nil,
-        validate: @MainActor () -> InvalidTraceReason? = { nil },
-        operation: @MainActor () async throws -> Void
+        simulation: (any SimulationEventSystem<State, Action>)? = nil
     ) async -> TrialTermination? {
-        // C2. Only commit choices after this check, and count every attempted operation.
+        // C2. Only commit choices after this check, and count every attempted send.
         if let interruption = plan.clock.interruption(at: plan.deadline) {
             return .interrupted(interruption)
-        }
-        if let reason = validate() {
-            return .invalidTrace(reason)
         }
         if let reading {
             do {
@@ -342,24 +331,29 @@ private struct TrialExecution<System: TestSystem> {
         }
 
         let index = steps.count
-        steps.append(step)
-        coverage.recordStep()
+        recordStep(step)
         do {
-            try await operation()
+            try await system.send(action)
         } catch {
             let interruptedOperation = InterruptedOperation.send(stepIndex: index)
-            if step.kind == .action, error is CancellationError, Task.isCancelled {
-                // C2 stops before recording a step. Here the send was attempted, so it
-                // still counts in the trace and coverage, with the previous boundary
-                // as the last observation. Replay and shrinking read the cancelled stop.
+            if error is CancellationError, Task.isCancelled {
+                // The send was attempted, so it still counts, with the previous
+                // boundary as the last observation.
                 return .interrupted(.cancelled, during: interruptedOperation)
             }
             return systemError(error, phase: .send, stepIndex: index, during: interruptedOperation)
         }
-        return await observe(system)
+        return await observe(system, simulation: simulation)
     }
 
-    private mutating func observe(_ system: System) async -> TrialTermination? {
+    private mutating func recordStep(_ step: TraceStep<Action>) {
+        steps.append(step)
+        coverage.recordStep()
+    }
+
+    private mutating func observe(
+        _ system: System, simulation: (any SimulationEventSystem<State, Action>)?
+    ) async -> TrialTermination? {
         let count = steps.count
         let operation = InterruptedOperation.awaitBoundary(stepCount: count)
         var budget = plan.observationBudget
@@ -370,6 +364,18 @@ private struct TrialExecution<System: TestSystem> {
             // current boundary also prevents a stale hint from masking an observable boundary.
             let interruption = plan.clock.interruption(at: plan.deadline)
             if case .notQuiescent(let current) = system.currentBoundary() {
+                switch simulation?.terminalSimulationDiagnostic {
+                case .notQuiescent(let reason):
+                    return TrialTermination(verdict: .notQuiescent(reason), stop: .notQuiescent, interruptedOperation: operation)
+                case .systemError(let error):
+                    return systemError(
+                        error, phase: count == 0 ? .makeSystem : .send, stepIndex: count == 0 ? nil : count - 1,
+                        during: operation
+                    )
+                case nil:
+                    break
+                }
+
                 let reason: NotQuiescentReason?
                 if current.isTimingDependent || current.code == .observerCancelled {
                     reason = current
@@ -384,6 +390,7 @@ private struct TrialExecution<System: TestSystem> {
                     return TrialTermination(verdict: .notQuiescent(reason), stop: .notQuiescent, interruptedOperation: operation)
                 }
                 if let interruption { return .interrupted(interruption, during: operation) }
+                // Let queued executor work run. The next notification still needs a boundary recheck.
                 await Task.yield()
                 budget.wallClock = max(.zero, plan.observationBudget.wallClock - (plan.clock.now() - started))
                 continue
@@ -400,19 +407,27 @@ private struct TrialExecution<System: TestSystem> {
                     during: .snapshot(stepCount: count)
                 )
             }
+            let boundary = simulation?.simulationBoundary()
             let before = lastObservedState
             let evaluations: [SpecificationResult]
             if let before {
+                let metadata: SimulationTransition?
+                if let previous = lastSimulationBoundary, let boundary {
+                    metadata = SimulationTransition(before: previous, after: boundary, event: steps.last?.event)
+                } else {
+                    metadata = nil
+                }
                 evaluations = specification.evaluateBoundary(
                     Transition(
                         before: before, after: state, action: steps.last?.action, stepIndex: count - 1,
-                        simulationEvent: steps.last?.simulationEvent
+                        simulation: metadata
                     )
                 )
             } else {
                 evaluations = specification.evaluateInvariants(state)
             }
             lastObservedState = state
+            lastSimulationBoundary = boundary
             lastObservedStepCount = count
             coverage.recordEvaluations(evaluations)
             violations = evaluations.compactMap { result in

@@ -4,7 +4,7 @@ public struct InvalidTraceReason: Sendable, Hashable, Codable {
     public var stepIndex: Int?
     public var detail: String?
 
-    /// Phase 1 codes only. Phase 3 adds event-specific codes with its acceptance tests.
+    /// Open set of reason codes for invalid traces and choice sequences.
     public struct Code: RawRepresentable, Sendable, Hashable, Codable {
         public var rawValue: String
         public init(rawValue: String) { self.rawValue = rawValue }
@@ -16,6 +16,13 @@ public struct InvalidTraceReason: Sendable, Hashable, Codable {
         public static let unknownActionName = Code(rawValue: "unknownActionName")
         public static let actionDecodingFailed = Code(rawValue: "actionDecodingFailed")
         public static let redactedPayload = Code(rawValue: "redactedPayload")
+        // Simulation events, compared with the last observed boundary.
+        public static let eventNotPending = Code(rawValue: "eventNotPending")
+        public static let eventEndpointMismatch = Code(rawValue: "eventEndpointMismatch")
+        public static let eventInputProfileMismatch = Code(rawValue: "eventInputProfileMismatch")
+        public static let eventInputMismatch = Code(rawValue: "eventInputMismatch")
+        public static let eventOutcomeUnavailable = Code(rawValue: "eventOutcomeUnavailable")
+        public static let virtualTimeMismatch = Code(rawValue: "virtualTimeMismatch")
         // Choice sequences.
         public static let choiceMetadataMismatch = Code(rawValue: "choiceMetadataMismatch")
         public static let generatorMismatch = Code(rawValue: "generatorMismatch")
