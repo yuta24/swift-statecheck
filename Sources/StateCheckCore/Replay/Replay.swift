@@ -34,6 +34,13 @@ public func replay<System: TestSystem>(
     makeSystem: @MainActor () async throws -> System
 ) async throws(ConfigurationError) -> ReplayResult<System.State, System.Action> {
     try validateReplayConfiguration(specification: specification, actions: nil, observationBudget: observationBudget)
+    // The expectation is validated before creating a system, like every other replay entry point.
+    if let expectation = trace.expectation,
+       !expectation.isConsistent(withInputStepCount: trace.steps.count) {
+        return invalidReplayResult(
+            .init(code: .malformedDocument), inputStepCount: trace.steps.count, specificationIDs: specification.ids
+        )
+    }
     if let index = trace.steps.firstIndex(where: { $0.kind != .action || $0.action == nil || $0.event != nil }) {
         let code: InvalidTraceReason.Code = trace.steps[index].kind == .action ? .malformedDocument : .unknownStepKind
         return invalidReplayResult(

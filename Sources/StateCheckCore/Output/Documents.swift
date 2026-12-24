@@ -298,8 +298,7 @@ extension Trace {
             throw TraceDecodingFailure(reason: .init(code: .unsupportedSchemaVersion))
         }
         if let expectation = document.expectation,
-           expectation.stepCount < 0 || expectation.stepCount > document.steps.count
-               || (expectation.status == .violation && expectation.specificationID == nil) {
+           !expectation.isConsistent(withInputStepCount: document.steps.count) {
             throw TraceDecodingFailure(reason: .init(code: .malformedDocument))
         }
         // Validate every step's structure before asking the codec to decode any action.

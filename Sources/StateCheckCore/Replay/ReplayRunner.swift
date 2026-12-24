@@ -46,7 +46,7 @@ func runReplay<System: TestSystem>(
         verdict: outcome.verdict, inputStepCount: inputStepCount, sentStepCount: outcome.sentStepCount,
         observedStepCount: observedStepCount, stopReason: stopReason, expectation: match,
         steps: outcome.steps, lastObservedState: outcome.lastObservedState, coverage: outcome.coverage,
-        isTimingDependent: isTimingDependent
+        isTimingDependent: isTimingDependent, isolation: outcome.isolation
     )
 }
 
@@ -60,7 +60,8 @@ func invalidReplayResult<State, Action>(
     ReplayResult(
         verdict: .invalidTrace(reason), inputStepCount: inputStepCount, sentStepCount: 0, observedStepCount: 0,
         stopReason: .invalidTrace, expectation: nil, steps: [], lastObservedState: nil,
-        coverage: Coverage(specificationIDs: specificationIDs, actionKindNames: actionKindNames), isTimingDependent: false
+        coverage: Coverage(specificationIDs: specificationIDs, actionKindNames: actionKindNames),
+        isTimingDependent: false, isolation: nil
     )
 }
 
