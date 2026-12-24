@@ -197,6 +197,21 @@ public struct ReplayResult<State, Action> {
     public var lastObservedState: State?
     public var coverage: Coverage
     public var isTimingDependent: Bool
+    /// The report of the single `tearDown` call, carried over unchanged from the trial
+    /// (`TrialOutcome.isolation`): `.notConfirmed(reason:)` warns that work of the replayed trial
+    /// may still be running, even when the verdict and `stopReason` look clean.
+    ///
+    /// `nil` when `makeSystem` was never called (an `invalidTrace` found while validating the
+    /// input, or a cancellation before the factory) or when it threw, so `tearDown` was never
+    /// called. An `invalidTrace` discovered after the system was created (a simulation event
+    /// mismatch, a choice boundary mismatch, ...) still carries the report of the `tearDown`
+    /// call that followed.
+    ///
+    /// Replay does not use the exploration's instance tracker: a factory that returns the same
+    /// instance still gets exactly one `tearDown` call per replay, and the field carries that
+    /// call's report (an exploration instead stops with `incomplete(isolationNotConfirmed)`
+    /// when it sees a reused instance).
+    public var isolation: IsolationReport?
 
     init(
         verdict: Verdict,
@@ -208,7 +223,8 @@ public struct ReplayResult<State, Action> {
         steps: [TraceStep<Action>],
         lastObservedState: State?,
         coverage: Coverage,
-        isTimingDependent: Bool
+        isTimingDependent: Bool,
+        isolation: IsolationReport?
     ) {
         self.verdict = verdict
         self.inputStepCount = inputStepCount
@@ -220,6 +236,7 @@ public struct ReplayResult<State, Action> {
         self.lastObservedState = lastObservedState
         self.coverage = coverage
         self.isTimingDependent = isTimingDependent
+        self.isolation = isolation
     }
 
     public enum StopReason: String, Sendable, Hashable, Codable {

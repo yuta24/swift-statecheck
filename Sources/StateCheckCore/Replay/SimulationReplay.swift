@@ -20,11 +20,9 @@ public func replay<System: SimulationEventSystem>(
 }
 
 func invalidSimulationTrace<Action>(_ trace: Trace<Action>) -> InvalidTraceReason? {
-    if let expectation = trace.expectation {
-        guard (0...trace.steps.count).contains(expectation.stepCount),
-              expectation.status != .violation || expectation.specificationID != nil else {
-            return .init(code: .malformedDocument)
-        }
+    if let expectation = trace.expectation,
+       !expectation.isConsistent(withInputStepCount: trace.steps.count) {
+        return .init(code: .malformedDocument)
     }
 
     for (index, step) in trace.steps.enumerated() {

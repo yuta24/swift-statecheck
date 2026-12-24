@@ -764,12 +764,13 @@ vertical-slice の局所最小は、非同期ランタイムではなく選択�
 - 探索タスクのキャンセルは、`stopReason: cancelled`、判定 `incomplete(cancelled)`。`tearDown` が `.notConfirmed` を返すと、試行の判定が `passed` または `incomplete` の場合に限って判定は `incomplete(isolationNotConfirmed)` になる（`violated` / `systemError` / `notQuiescent` / `invalidTrace` はそのまま。§3.1）。判定が `incomplete(isolationNotConfirmed)` になった場合の停止理由は次のとおり（改訂 3: phase1-audit.md の実測を反映、改訂 4: phase1-audit-fixes-review.md の指摘。隔離未確認でも「すべて送って観測した」とみなすのは、全ステップの送信と、最後のステップの後の境界の観測が揃ったときだけ）:
   - 全ステップの送信と最後のステップの後の境界の観測が揃ったあとの隔離未確認: 判定 `incomplete(isolationNotConfirmed)`、停止理由 `.completed`。
   - それより前の取り消し: 判定が `incomplete(isolationNotConfirmed)` でも停止理由は `.cancelled`。0 手のトレースで、初期境界を観測する前に取り消された場合も `cancelled` にする（`.completed` は初期境界の観測を条件にする）。
+- `ReplayResult.isolation` は、試行の `tearDown` が返した `IsolationReport` をそのまま返す（改訂 5。試行側の `TrialOutcome.isolation` と同じ値）。`nil` になるのは `makeSystem` が呼ばれなかったか投げたとき（入力の検査で `invalidTrace` になった、factory の前に取り消された、factory が投げた。構成エラーは `ReplayResult` を返さず投げるので対象外）で、`tearDown` が呼ばれなかったことを示す。システムを作ったあとに `invalidTrace` になった場合（Simulation のイベントの不一致、選択列の境界の不一致など）でも、そのあとの `tearDown` の結果が欄に入る。判定・`stopReason`・`expectation` の決まりはこの欄のために変えないので、`violated` など判定がそのままのときも、隔離を確認できなかった（前の試行の仕事が残っているおそれ）ことはこの欄だけで分かる。再生は探索のインスタンス追跡を使わない。同じインスタンスを返す factory でも、再生 1 回につき 1 回の `tearDown` が呼ばれ、その呼び出しの結果が欄に入る（探索は、factory が同一インスタンスを返すのを見つけると `incomplete(isolationNotConfirmed)` として止まる）。
 
 **検査の優先順位**（先に見つかったものを返し、以降は検査しない）:
 
 1. JSON として壊れている → `malformedDocument`。
 2. `format` がない → `malformedDocument`。`format` か版が未知 → `unsupportedSchemaVersion`。
-3. 必須フィールドの欠落、期待値の矛盾（`violation` なのに `specificationID` がない、`stepCount` が `steps` の数より大きい、`redacted` と `payload` が両方ある）→ `malformedDocument`。
+3. 必須フィールドの欠落、期待値の矛盾（`violation` なのに `specificationID` がない、`stepCount` が 0 未満または `steps` の数より大きい、`redacted` と `payload` が両方ある）→ `malformedDocument`。メモリ上の `replay(_ trace:)` も、ほかの入口と同じ条件・同じ順序で、システムを作る前にこの期待値の矛盾を同じ理由コード（`stepIndex` なし）で返す（改訂 5。`replay(simulationTrace:)` と `Trace(document:codec:)` が既に同じ検査をしている）。
 4. ステップを前から順に **すべて** 復号する。最初に失敗したステップの `unknownStepKind` / `redactedPayload` / `unknownActionName` / `actionDecodingFailed` を、その `stepIndex` 付きで返す。この段階では何も送らない。全件を復号してから実行するので、後半のステップが壊れていれば 0 手で止まり、何手を返すかが曖昧にならない。
 5. 実行する。初期境界、各ステップの `send`、境界の観測、仕様の評価。最初の違反・観測不能・システムエラーで止める。
 
@@ -1149,6 +1150,7 @@ PR-0 ─┬─ PR-1 ── PR-4 ───────┐      │        │
 | 2026-12-05 | 改訂 1 | Task K。独立レビュー（DESIGN-review.md）の重大 5 件・中程度 12 件・軽微 6 件を反映。§10 を決定事項に書き換え、§9 の実装計画を組み直し、§4.2 の P3・P6 と §4.7 の seed 9 型の回帰を追加、§11・付録 B を新設。スケッチを最低 OS macOS 14 に下げ、非 `Sendable` の利用例を追加 |
 | 2026-12-05 | 改訂 2 | Task T0r。T0（`docs/phase1/prior-art.md`）の「DESIGN.md への変更提案」1〜6 を反映。公開 API は変えていない。公開 API の変更を伴う点は §10.1 の U1 にした。テスト T26・T27 を追加 |
 | 2026-12-05 | 改訂 3 | Phase 1 監査（phase1-audit.md）の文書の食い違いへの対応。§5.1 の結果文書の入口、§5.4 の 0 手再生の取消の停止理由、§7.2 の生成失敗の例外、§4.7 の手番の説明、§10.1 の見出しと決定状況を実装に合わせて修正 |
+| 2026-12-24 | 改訂 5 | 再生まわりの実装との整合。§5.4 に `ReplayResult.isolation`（試行の `tearDown` の結果をそのまま返し、システムを作らなければ `nil`）と、メモリ上の `replay(_ trace:)` がほかの入口と同じ期待値の矛盾をシステム作成前に `malformedDocument` で返すことを明記 |
 
 ### 改訂 2: prior-art.md の変更提案への対応表
 

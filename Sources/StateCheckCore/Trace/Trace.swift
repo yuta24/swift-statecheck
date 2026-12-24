@@ -81,6 +81,18 @@ public struct TraceExpectation: Sendable, Hashable, Codable {
     }
 }
 
+extension TraceExpectation {
+    /// Whether the expectation is consistent with an input that has `inputStepCount` steps:
+    /// `stepCount` must be within `0...inputStepCount` (`0` = the initial boundary), and a
+    /// `.violation` expectation must name a `specificationID`. Every replay entry point checks this
+    /// (with a `malformedDocument` failure) before creating a system; the check lives here so the
+    /// condition is written once for `replay(_ trace:)`, `replay(simulationTrace:)` and
+    /// `Trace(document:codec:)`.
+    func isConsistent(withInputStepCount inputStepCount: Int) -> Bool {
+        (0...inputStepCount).contains(stepCount) && (status != .violation || specificationID != nil)
+    }
+}
+
 /// JSON-compatible value used for payloads (DESIGN.md §5.3).
 ///
 /// - Integer JSON numbers decode exactly into `.int` (fits `Int64`) or `.uint` (fits only
